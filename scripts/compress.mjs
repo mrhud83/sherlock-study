@@ -31,7 +31,8 @@ const isLightmap = /^LM_/;
 
 await doc.transform(
   dedup(),
-  prune({ keepAttributes: true, keepIndices: true }),   // TEXCOORD_0 feeds the ink shader, not a material slot
+  // keep TEXCOORD_0 (it feeds the ink shader, not a material slot) and empty nodes (stations, GAME_LETTER)
+  prune({ keepAttributes: true, keepIndices: true, keepLeaves: true }),
   weld(),
   ktx2({ ...common, pattern: isLightmap, isUASTC: true, needSupercompression: true,
          uastcLDRQualityLevel: 2 }),

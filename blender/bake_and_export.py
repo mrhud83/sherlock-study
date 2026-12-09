@@ -76,7 +76,8 @@ for cam in [o for o in scene.objects if o.type == "CAMERA"]:
 
 # ---------------------------------------------------------------- atlas groups
 PROP_NAMES = ("PuzzleBox", "Note", "Teacup", "Saucer", "Skull", "Mantel_Book", "Picture_",
-              "Desk_Books", "Desk_Inkwell", "Desk_Quill", "BellJar", "Botanical_")
+              "Desk_Books", "Desk_Inkwell", "Desk_Quill", "BellJar", "Botanical_",
+              "Paper_", "GameLetter", "Crumple_")
 def atlas_for(o):
     if o in EXTERIOR:
         return None

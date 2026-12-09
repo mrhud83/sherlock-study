@@ -62,13 +62,13 @@ M = dict(
     case_back=mat("bookcase_back", 0.3),
     ebony=mat("ebony", 0.07),
     walnut=mat("walnut", 0.32),
-    leather=mat("leather_black", 0.06),
+    leather=mat("leather_black", 0.2),
     wool=mat("throw_wool", 0.92),
     fringe=mat("throw_fringe", 0.9, "FRINGE"),
     fleur=mat("upholstery_fleur", 0.94, "FLEUR"),
     rug=mat("rug_sprig", 0.94, "RUG"),
     rug_border=mat("rug_border", 0.6),
-    curtain=mat("curtain_velvet", 0.1),
+    curtain=mat("curtain_velvet", 0.22),
     frame=mat("window_frame", 0.35),
     sky=mat("sky_paper", 1.0, "PAPER"),
     shade=mat("lampshade", 0.96, "GLOW", emit=1.5, emit_col=(1.0, 0.85, 0.6)),
@@ -82,7 +82,7 @@ M = dict(
     box=mat("puzzlebox_ebony", 0.05),
     china=mat("china", 0.97),
     bone=mat("bone", 0.9),
-    urn=mat("urn_black", 0.1),
+    urn=mat("urn_black", 0.18),
     glass=mat("bell_jar", 0.98),
 )
 BOOK_TONES = [0.12, 0.22, 0.4, 0.62, 0.8, 0.9, 0.95]
@@ -290,7 +290,7 @@ def flame(name, x, y, z, h, w, lean, m, c):
         sway = math.sin(t * 5.0) * 0.05 * h * lean + lean * t * t * 0.25 * h
         outline.append((x + sway - rad * 0.8, z + t * h))
     outline = [p for i, p in enumerate(outline) if i == 0 or (abs(p[0] - outline[i - 1][0]) + abs(p[1] - outline[i - 1][1])) > 1e-4]
-    return slab_xz(name, outline, y - 0.006, y + 0.006, m, c)
+    return slab_xz(name, outline, y - 0.015, y + 0.015, m, c)
 
 for i, (x, h, w, lean) in enumerate([(3.02, 0.42, 0.06, 1.0), (3.22, 0.55, 0.075, -0.8), (3.4, 0.36, 0.055, 0.7)]):
     flame(f"Flame_{i}", x, CBY + 0.06 + 0.03 * i, 0.22, h, w, lean, M["flame"], fp)
@@ -555,14 +555,40 @@ for i, (x, y) in enumerate([(-0.28, -0.56), (0.28, -0.56), (-0.28, 0.56), (0.28,
     parts.append(turned_leg(f"Desk_Leg_{i}", (x, y, 0), 0.64, M["walnut"], dk))
 for k in range(3):
     zz = 0.8 + k * 0.05
-    parts.append(box(f"Desk_Books_{k}", (-0.15 + 0.01 * k, 0.05, zz), (0.14, 0.42 - 0.02 * k, zz + 0.046), BOOKS[(k * 3 + 1) % 7], dk, 0.003))
+    parts.append(box(f"Desk_Books_{k}", (-0.15 + 0.01 * k, 0.24, zz), (0.14, 0.58 - 0.02 * k, zz + 0.046), BOOKS[(k * 3 + 1) % 7], dk, 0.003))
 parts.append(box("Desk_Books2", (-0.1, -0.5, 0.8), (0.16, -0.15, 0.86), BOOKS[5], dk, 0.003))
-inkwell = cyl("Desk_Inkwell", (-0.18, -0.08, 0.8), 0.035, 0.06, M["ebony"], dk, 12)
-quill = cyl("Desk_Quill", (-0.18, -0.08, 0.84), 0.004, 0.28, M["bone"], dk, 6, 0.012)
+inkwell = cyl("Desk_Inkwell", (0.2, -0.42, 0.8), 0.035, 0.06, M["ebony"], dk, 12)
+quill = cyl("Desk_Quill", (0.2, -0.42, 0.84), 0.004, 0.28, M["bone"], dk, 6, 0.012)
 quill.rotation_euler = (0.4, 0.2, 0)
 parts += [inkwell, quill]
 for p in parts: p.parent = desk
-side_chair("DeskChair", (5.1, 1.45, 0), -90, dk)
+side_chair("DeskChair", (5.08, 1.45, 0), 90, dk)    # faces the desk
+
+# The letter on the desk (the way into the game) and papers strewn about the desk and table.
+LETTER = (5.5005, 1.45)          # centre, world x/y; 0.297 long (+x, away from the seat) x 0.21 wide
+box("GameLetter", (LETTER[0] - 0.1485, LETTER[1] - 0.105, 0.8), (LETTER[0] + 0.1485, LETTER[1] + 0.105, 0.8015), M["paper"], dk)
+empty("GAME_LETTER", (LETTER[0], LETTER[1], 0.8016), dk)["size"] = [0.297, 0.21]
+
+def sheet(name, x, y, z, rot, tilt=0.0):
+    o = box(name, (x - 0.105, y - 0.1485, z), (x + 0.105, y + 0.1485, z + 0.0015), M["note"], C["09_Props"])
+    turn(o, (tilt, 0, rot))
+    face_material(o, M["paper"], lambda n: abs(n.z) < 0.5)
+    return o
+
+def on_rug(x, y):
+    return 1.0 < x < 5.2 and 0.45 < y < 3.35
+
+for i, (x, y) in enumerate([(5.78, 1.78), (5.86, 1.08), (5.2, 2.0)]):
+    sheet(f"Paper_Desk_{i}", x, y, 0.8 if x > 5.3 else 0.0, random.uniform(-0.9, 0.9))
+for i, (x, y) in enumerate([(4.62, 1.0), (4.85, 2.3), (5.35, 0.62), (4.42, 1.72), (5.95, 2.55),
+                            (2.25, 1.05), (3.95, 0.85), (2.6, 2.45), (4.2, 2.25), (3.05, 0.7), (1.8, 2.9)]):
+    sheet(f"Paper_Floor_{i}", x, y, 0.0125 if on_rug(x, y) else 0.001, random.uniform(-3.1, 3.1),
+          random.uniform(-0.04, 0.04))
+for i, (x, y) in enumerate([(4.75, 1.55), (5.5, 2.35), (2.85, 0.95), (4.05, 2.55)]):
+    ball = sphere(f"Crumple_{i}", (x, y, 0.06), 0.055, M["paper"], C["09_Props"])
+    for v in ball.data.vertices:
+        v.co *= random.uniform(0.75, 1.2)
+    ball.location.z = 0.05 + (0.012 if on_rug(x, y) else 0)
 
 # Centre table with the puzzle box
 pb = C["07_Station_PuzzleBox"]

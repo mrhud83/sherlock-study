@@ -3,6 +3,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { KTX2Loader } from 'three/addons/loaders/KTX2Loader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { createInkMaterial, createPaperMaterial, createInkPipeline, inkParams, PAPER } from './ink.js';
+import { createDive } from './dive.js';
 import './style.css';
 
 const BASE = import.meta.env.BASE_URL;
@@ -12,8 +13,8 @@ const STATIONS = [
     caption: 'The study, at a quarter past four.' },
   { cam: 'CAM_01_ThinkingChair', slug: 'chair', numeral: 'II', label: 'The Chair',
     caption: 'The chair, in which a great deal of thinking was done.' },
-  { cam: 'CAM_02_Desk', slug: 'desk', numeral: 'III', label: 'The Desk',
-    caption: 'The desk, which had not been tidied since March.' },
+  { cam: 'CAM_02_Desk', slug: 'desk', numeral: 'III', label: 'The Desk', dive: true,
+    caption: 'The desk, on which a letter had been left.' },
   { cam: 'CAM_03_PuzzleBox', slug: 'box', numeral: 'IV', label: 'The Box',
     caption: 'The box, which nobody had yet contrived to open.' },
 ];
@@ -103,6 +104,8 @@ const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 
 function goTo(i, instant = false) {
   const s = STATIONS[i];
+  if (dive?.active) return;
+  if (s.dive && !instant) { current = i; look.yaw = look.pitch = 0; look.zoom = 1; tween = null; ui.select(i); ui.hideHint(); dive.start(); return; }
   const from = { pos: view.pos.clone(), yaw: view.yaw + look.yaw, pitch: view.pitch + look.pitch, fov: view.fov };
   current = i;
   look.yaw = look.pitch = 0; look.zoom = 1;
@@ -128,7 +131,7 @@ canvas.addEventListener('pointerdown', (e) => {
 });
 canvas.addEventListener('pointermove', (e) => {
   const p = pointers.get(e.pointerId);
-  if (!p) return;
+  if (!p || dive.active) return;
   const dx = e.clientX - p.x, dy = e.clientY - p.y;
   p.x = e.clientX; p.y = e.clientY;
   if (pointers.size === 1) {
@@ -149,6 +152,7 @@ canvas.addEventListener('wheel', (e) => {
   look.zoom = THREE.MathUtils.clamp(look.zoom * Math.exp(e.deltaY * 0.001), 0.65, 1.08);
 }, { passive: false });
 window.addEventListener('keydown', (e) => {
+  if (dive.active) return;
   const n = Number(e.key);
   if (n >= 1 && n <= STATIONS.length) goTo(n - 1);
   if (e.key === 'ArrowRight') goTo((current + 1) % STATIONS.length);
@@ -192,11 +196,21 @@ function resize() {
 new ResizeObserver(resize).observe(canvas);
 resize();
 
-const start = STATIONS.findIndex((s) => `#${s.slug}` === location.hash);
-goTo(Math.max(0, start), true);
+// ---------------------------------------------------------------- the desk letter -> the game
+let renderLoop = null;
+const dive = createDive({
+  camera, view,
+  letter: gltf.scene.getObjectByName('GAME_LETTER'),
+  onSleep: () => renderer.setAnimationLoop(null),
+  onWake: () => renderer.setAnimationLoop(renderLoop),
+  onExit: () => goTo(0),
+});
 
-const t0 = performance.now();
-renderer.setAnimationLoop((now) => {
+const start = STATIONS.findIndex((s) => `#${s.slug}` === location.hash);
+goTo(0, true);
+if (start > 0) setTimeout(() => goTo(start, STATIONS[start].dive ? false : true), STATIONS[start].dive ? 900 : 0);
+
+renderLoop = (now) => {
   const s = STATIONS[current];
   if (tween) {
     const k = Math.min(1, (now - tween.start) / tween.dur);
@@ -207,14 +221,14 @@ renderer.setAnimationLoop((now) => {
     view.fov = THREE.MathUtils.lerp(tween.from.fov, s.fov, e);
     if (k >= 1) tween = null;
   }
-  const t = (now - t0) / 1000;
-  const swayY = Math.sin(t * 0.19) * 0.004, swayP = Math.sin(t * 0.15 + 1.3) * 0.003;
+  // no idle sway: a still camera keeps the pen strokes still
   camera.position.copy(view.pos);
-  camera.rotation.set(view.pitch + look.pitch + swayP, view.yaw + look.yaw + swayY, 0, 'YXZ');
-  camera.fov = fovFor(view.fov, look.zoom);
+  camera.rotation.set(view.pitch + look.pitch, view.yaw + look.yaw, 0, 'YXZ');
+  camera.fov = view.raw ? view.fov : fovFor(view.fov, look.zoom);
   camera.updateProjectionMatrix();
   ink.pipeline.render();
-});
+};
+renderer.setAnimationLoop(renderLoop);
 
 loading.classList.add('done');
 setTimeout(() => loading.remove(), 800);

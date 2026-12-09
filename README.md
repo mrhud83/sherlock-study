@@ -50,14 +50,23 @@ Each material carries `ink_albedo` (paper 1 … ink 0) and `ink_pattern`, a patt
 
 ### Viewer (`src/ink.js`, `src/main.js`)
 
-- **Ink material:** baked light × surface tone sets the hatching density. Up to three crossing layers
-  of slightly wobbly pen lines are laid in world space on each surface's dominant plane, and
-  fade to flat tone when they get smaller than a pixel. Damask, fleur upholstery, rug sprigs, floorboards, fringe and
-  the decals are drawn as ink on top. The flames are the only colour, and they flicker.
+- **Ink material:** baked light × surface tone sets the hatching density. Hatching is made of
+  hand-drawn pen strokes: short, broken dashes that wander, bend and taper. They are laid in world space on each
+  surface's dominant plane but kept about 3 px apart at any distance, by cross-fading two
+  power-of-two spacings, so they neither shimmer nor turn to moiré. Light tones get sparse, gappy
+  strokes; darker tones add crossing layers; the darkest go solid. Damask, fleur upholstery, rug sprigs,
+  floorboards, fringe and the decals are inked on top.
+- **Fire:** the only colour. Flat cel-shaded bands, posed in world space, hopping between
+  stop-motion frames at 6 fps.
+- **Plate III, the desk:** the camera sits down in the desk chair and looks at the letter (the
+  `GAME_LETTER` empty). "Dead Giveaway" is written on it while the game loads in a hidden iframe.
+  Once it has loaded, the homepage is printed onto the letter with a CSS homography, and the camera comes down until
+  the page exactly fills the window. Then the game takes over full screen, with "Back to the study".
+  The load waits at most 10 s, and `?game=<url>` overrides the game URL for testing.
 - **Outline pass:** a `RenderPipeline` pass with MRT (colour, normals, ink ids). It draws lines
   where 1/z has curvature (depth edges and creases), where normals turn, or where tone or pattern
   changes. A paper-grain layer goes on last.
-- Four plates composed for portrait 9:16. Wider screens keep the vertical framing, with the horizontal
+- Four plates composed for portrait 9:16. The camera holds still when idle, so the strokes do too. Wider screens keep the vertical framing, with the horizontal
   FOV capped at 96°. Drag to look about, pinch or scroll to zoom. Keys 1-4 and the arrow keys switch plates,
   and `#study`, `#chair`, `#desk` and `#box` deep-link to one. `?webgl` forces the WebGL2 backend.
 - Debug: `__study.ink.debug.value` (1 colour, 2 edges, 3 normals, 4 ids) and

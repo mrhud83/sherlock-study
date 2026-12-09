@@ -1,9 +1,12 @@
 // Pen-and-ink rendering for the study.
 //
 //  * createInkMaterial(): unlit node material. Baked light x surface tone picks a hatching
-//    density (up to three crossing layers of slightly wobbly pen lines, laid in world space on
-//    the surface's dominant plane). Patterns (damask, fleur, rug sprigs, floorboards, fringe)
-//    and decals (pictures, puzzle box faces, the note) are drawn as ink on top.
+//    density. Hatching is built from hand-drawn pen strokes: short, broken dashes that wander,
+//    bend and taper, laid in world space on the surface's dominant plane but always spaced a
+//    few *pixels* apart (two power-of-two spacings cross-faded), so it neither shimmers nor
+//    turns to moire at a distance. Light tones get sparse, gappy strokes; darker tones add
+//    crossing layers; the darkest go solid. Patterns and decals are inked on top. The fire is
+//    the only colour: flat cel-shaded bands that hop between stop-motion poses.
 //  * createInkPipeline(): post pass that draws outlines wherever depth, surface orientation
 //    or material changes, then lays paper grain over everything.
 //
@@ -11,9 +14,10 @@
 import * as THREE from 'three/webgpu';
 import {
   Fn, attribute, uv, texture, vec2, vec3, vec4, float, color, uniform, positionWorld, normalWorld,
-  positionLocal, fwidth, fract, abs, min, max, clamp, mix, smoothstep, select, sin, floor, dot,
+  positionLocal, fwidth, fract, abs, min, max, clamp, mix, smoothstep, select, sin, cos, floor, dot,
   time, mrt, output, normalView, packNormalToRGB, unpackRGBToNormal, pass, screenUV, screenSize,
-  perspectiveDepthToViewZ, cameraNear, cameraFar, hash, length,
+  perspectiveDepthToViewZ, cameraNear, cameraFar, hash, length, log2, exp2,
+  modelWorldMatrix, modelWorldMatrixInverse,
 } from 'three/tsl';
 
 export const PAT = {
@@ -24,24 +28,59 @@ const linear = (hex) => new THREE.Color(hex);           // sRGB hex -> linear wo
 export const PAPER = linear('#f2ece0');
 export const INK = linear('#1d1915');
 const FLAME_CORE = linear('#fbefc2');
-const FLAME_EDGE = linear('#e9b85a');
+const FLAME_MID = linear('#f3cf6b');
+const FLAME_TIP = linear('#d9893a');
+const FPS = 6;                    // stop-motion rate for the fire
 
 export const inkParams = {
   exposure: uniform(1.15),       // baked light -> 0..1 shade
-  spacing: uniform(0.011),       // hatch spacing in metres
+  strokePx: uniform(3.4),        // target spacing between pen strokes, in render pixels
   view: uniform(0),              // debug: 0 final, 1 value, 2 hatch, 3 patterns, 4 floor
 };
 
-/** Coverage (0..1) of one family of parallel pen lines, antialiased, fading to flat tone when sub-pixel. */
-const lines = (coord, spacing, coverage) => {
+// ----------------------------------------------------------------------------- pen strokes
+// hash() takes an unsigned seed, so keep the inputs positive
+const h3 = (a, b, c) => hash(a.add(8192).mul(131.0).add(b.add(8192).mul(7.0)).add(c));
+
+/**
+ * One family of hand-drawn hatching: parallel strokes `spacing` metres apart along `dir`, each
+ * broken into dashes that wander, bend and taper, about `wFrac` of the spacing wide.
+ * `presence` (0..1) is the chance a dash gets drawn, so light tones read as sparse, broken lines.
+ * `fp` is metres per render pixel; widths and antialiasing are worked out in pixels.
+ */
+function strokes(q, dir, spacing, fp, presence, wFrac, salt) {
+  const perp = vec2(dir.y.negate(), dir.x);
+  const c = dot(q, perp).div(spacing);
+  const k = floor(c);
+  const along = dot(q, dir);
+  const segLen = spacing.mul(h3(k, float(0), float(salt)).mul(16).add(14));
+  const sc = along.div(segLen).add(h3(k, float(1), float(salt)));
+  const seg = floor(sc);
+  const t = fract(sc);
+  const r1 = h3(k, seg, float(salt + 11));
+  const r2 = h3(k, seg, float(salt + 23));
+  const r3 = h3(k, seg, float(salt + 37));
+  const bend = sin(t.mul(Math.PI)).mul(r3.sub(0.5)).mul(0.36);
+  const offset = r2.sub(0.5).mul(0.28).add(bend);
+  const distPx = abs(c.sub(k).sub(0.5).sub(offset)).mul(spacing).div(fp);
+  const spacingPx = spacing.div(fp);
+  const taper = sin(t.mul(Math.PI)).max(0).pow(0.6);
+  const wPx = spacingPx.mul(wFrac).mul(taper.mul(0.5).add(0.5)).mul(r1.mul(0.4).add(0.8)).max(0.45);
+  const ends = smoothstep(0.0, 0.05, t).mul(smoothstep(0.0, 0.05, t.oneMinus()));
+  const drawn = select(r1.lessThan(presence), 1.0, 0.0);
+  const line = smoothstep(wPx.sub(0.6), wPx.add(0.6), distPx).oneMinus();
+  return line.mul(drawn).mul(ends);
+}
+
+/** A ruled line family (board seams, fringe) `widthPx` wide; fades to flat tone when too dense. */
+function rule(coord, spacing, fp, widthPx) {
   const c = coord.div(spacing);
   const f = fract(c);
-  const dist = min(f, f.oneMinus()).mul(2);              // 0 on a line centre, 1 midway
-  const aa = fwidth(c).mul(1.5).add(1e-4);
-  // (WGSL/Metal leave smoothstep undefined when low >= high, so never pass reversed edges)
-  const ink = smoothstep(coverage.sub(aa), coverage.add(aa), dist).oneMinus();
-  return mix(ink, coverage, smoothstep(0.3, 0.75, fwidth(c)));
-};
+  const spPx = float(spacing).div(fp);
+  const distPx = min(f, f.oneMinus()).mul(spacing).div(fp);
+  const line = smoothstep(float(widthPx - 0.6), float(widthPx + 0.6), distPx).oneMinus();
+  return mix(float(widthPx).div(spPx).min(1), line, smoothstep(2.5, 6.0, spPx));
+}
 
 export function createInkMaterial({ lightmap, lightScale = 1, patterns, decals }) {
   const m = new THREE.MeshBasicNodeMaterial();
@@ -51,32 +90,58 @@ export function createInkMaterial({ lightmap, lightScale = 1, patterns, decals }
   const is = (id) => pid.equal(id);
   const uv0 = uv(0);
 
-  // flames lick: sway the flame vertices a little
-  const flameSway = sin(time.mul(4.2).add(positionLocal.y.mul(14)).add(positionLocal.z.mul(9)))
-    .mul(positionLocal.y.sub(0.22).max(0)).mul(0.07);
-  m.positionNode = positionLocal.add(vec3(select(is(PAT.FLAME), flameSway, 0.0), 0, 0));
+  // ---- stop-motion fire. Positions are quantized in the GLB (local units are not metres), so
+  // pose the flames in world space and map back.
+  const step = floor(time.mul(FPS));
+  const wpos = modelWorldMatrix.mul(vec4(positionLocal, 1)).xyz;
+  const fh = wpos.y.sub(0.22).max(0);
+  const lean = sin(step.mul(2.39).add(wpos.x.mul(9.0))).mul(0.32)
+    .add(sin(step.mul(1.13).add(wpos.y.mul(8.0))).mul(0.18));
+  const stretch = sin(step.mul(3.1).add(wpos.x.mul(21.0))).mul(0.14).add(1.0);
+  const posed = vec3(wpos.x.add(lean.mul(fh)), fh.mul(stretch).add(0.22), wpos.z);
+  m.positionNode = select(is(PAT.FLAME), modelWorldMatrixInverse.mul(vec4(posed, 1)).xyz, positionLocal);
 
   m.colorNode = Fn(() => {
     // ---- light and tone
     const light = lightmap ? texture(lightmap, uv(1)).x.mul(lightScale) : float(1);
     const shade = clamp(light.mul(inkParams.exposure), 0, 1).pow(0.6);
     const value = albedo.mul(shade).toVar();
-    const dark = value.oneMinus();
+    const dark = clamp(float(0.94).sub(value).div(0.86), 0, 1).toVar();
 
     // ---- hatch plane: world coordinates on the dominant axis of the surface normal
     const n = normalWorld.abs();
     const p = positionWorld;
     const isY = n.y.greaterThan(max(n.x, n.z));
     const isX = n.x.greaterThan(n.z);
-    const planar = select(isY, p.xz, select(isX, p.zy, p.xy)).toVar();
-    const wob = vec2(sin(planar.y.mul(23.0).add(planar.x.mul(3.1))), sin(planar.x.mul(19.0).add(planar.y.mul(2.7)))).mul(0.0018);
-    const q = planar.add(wob);
-    const sp = inkParams.spacing;
-    const l1 = lines(dot(q, vec2(0.7071, 0.7071)), sp, clamp(dark.sub(0.1).div(0.5), 0, 1).mul(0.5));
-    const l2 = lines(dot(q, vec2(0.7071, -0.7071)), sp.mul(1.05), clamp(dark.sub(0.42).div(0.38), 0, 1).mul(0.5));
-    const l3 = lines(q.y, sp.mul(0.8), clamp(dark.sub(0.72).div(0.22), 0, 1).mul(0.62));
-    let hatch = l1.oneMinus().mul(l2.oneMinus()).mul(l3.oneMinus()).oneMinus();
-    hatch = max(hatch, smoothstep(0.93, 0.99, dark));       // pitch black where it should be
+    const q = select(isY, p.xz, select(isX, p.zy, p.xy)).toVar();
+    // metres per pixel, and the stroke spacing that keeps pen lines ~strokePx apart
+    const fp = max(length(fwidth(q)).mul(0.7071), 1e-5).toVar();
+    const BASE = 0.003;
+    const lvl = log2(fp.mul(inkParams.strokePx).div(BASE)).max(0);
+    const l0 = floor(lvl);
+    const fade = smoothstep(0.0, 1.0, fract(lvl));
+    const sp0 = exp2(l0).mul(BASE);
+    const sp1 = sp0.mul(2);
+
+    // primary strokes run along the floorboards on floors and horizontally elsewhere, with a
+    // slight per-material tilt so neighbouring surfaces don't line up like a machine drew them
+    const tilt = hash(albedo.mul(997).add(pid.mul(31)).add(64)).sub(0.5).mul(0.22);
+    const a0 = select(isY, float(Math.PI / 2), float(0)).add(tilt);
+    const d0 = vec2(cos(a0), sin(a0));
+    const a1 = a0.add(0.96), a2 = a0.sub(0.96);
+    const d1 = vec2(cos(a1), sin(a1)), d2 = vec2(cos(a2), sin(a2));
+    const half = vec2(d0.y.negate(), d0.x);
+
+    const pres1 = smoothstep(0.03, 0.32, dark), pres2 = smoothstep(0.3, 0.56, dark);
+    const pres3 = smoothstep(0.52, 0.76, dark), pres4 = smoothstep(0.72, 0.9, dark);
+    const hatchAt = (sp) => {
+      const L1 = strokes(q, d0, sp, fp, pres1, dark.mul(0.12).add(0.16), 1);
+      const L2 = strokes(q, d1, sp.mul(1.07), fp, pres2, float(0.18), 2);
+      const L3 = strokes(q, d2, sp.mul(0.94), fp, pres3, float(0.18), 3);
+      const L4 = strokes(q.add(half.mul(sp.mul(0.5))), d0, sp, fp, pres4, float(0.2), 4);
+      return L1.oneMinus().mul(L2.oneMinus()).mul(L3.oneMinus()).mul(L4.oneMinus()).oneMinus();
+    };
+    const hatch = max(mix(hatchAt(sp0), hatchAt(sp1), fade), smoothstep(0.9, 0.985, dark)).toVar();
 
     // ---- patterns and decals (ink coverage 0..1)
     const pat = texture(patterns, uv0.div(0.4)).x.oneMinus().mul(select(is(PAT.DAMASK), 1.0, 0.0))
@@ -88,25 +153,29 @@ export function createInkMaterial({ lightmap, lightScale = 1, patterns, decals }
       .add(d.y.oneMinus().mul(select(is(PAT.BOTANICAL), 1.0, 0.0)))
       .add(d.z.oneMinus().mul(select(is(PAT.BOX_FRONT), 1.0, 0.0)))
       .add(d.w.oneMinus().mul(select(is(PAT.BOX_TOP), 1.0, 0.0)));
-    // floorboards: seams between 0.16 m boards, staggered butt joints, long grain strokes
+    // floorboards: seams between 0.16 m boards, staggered butt joints, a few long grain strokes
+    const fpu = max(length(fwidth(uv0)).mul(0.7071), 1e-5);
     const board = floor(uv0.x.div(0.16));
-    const seam = lines(uv0.x, 0.16, float(0.035));
-    const joint = lines(uv0.y.add(hash(board).mul(2.4)), 2.4, float(0.004));
-    const grain = lines(uv0.x.add(sin(uv0.y.mul(1.7).add(board.mul(3.7))).mul(0.012)), 0.019, float(0.16));
-    const floorInk = max(max(seam, joint), grain.mul(0.8)).mul(select(is(PAT.FLOOR), 1.0, 0.0));
-    const fringe = lines(uv0.x, 0.012, float(0.4)).mul(select(is(PAT.FRINGE), 1.0, 0.0));
+    const seam = rule(uv0.x, 0.16, fpu, 0.9);
+    const joint = rule(uv0.y.add(hash(board.add(4096)).mul(2.4)), 2.4, fpu, 0.8);
+    const grainQ = vec2(uv0.y, uv0.x.add(sin(uv0.y.mul(1.7).add(board.mul(3.7))).mul(0.01)));
+    const grain = strokes(grainQ, vec2(1, 0), float(0.02), fpu, float(0.35), float(0.12), 7);
+    const floorInk = max(max(seam, joint), grain.mul(0.85)).mul(select(is(PAT.FLOOR), 1.0, 0.0));
+    const fringe = rule(uv0.x, 0.012, fpu, 1.0).mul(select(is(PAT.FRINGE), 1.0, 0.0));
     const extra = clamp(pat.add(dec).add(floorInk).add(fringe), 0, 1);
 
     const coverage = hatch.oneMinus().mul(extra.oneMinus()).oneMinus();
     let col = mix(color(PAPER), color(INK), coverage);
 
-    // ---- unhatched specials
-    const flameT = clamp(uv0.y.sub(0.2).div(0.5), 0, 1);
-    col = select(is(PAT.FLAME), mix(color(FLAME_CORE), color(FLAME_EDGE), flameT), col);
+    // ---- cel-shaded fire: three flat bands that hop with each stop-motion frame
+    const ft = fh.div(0.5).add(sin(step.mul(4.7).add(wpos.x.mul(30))).mul(0.06));
+    const fire = select(ft.lessThan(0.32), color(FLAME_CORE), select(ft.lessThan(0.62), color(FLAME_MID), color(FLAME_TIP)));
+    col = select(is(PAT.FLAME), fire, col);
     col = select(is(PAT.PAPER), color(PAPER), col);
     col = select(is(PAT.GLOW), mix(color(PAPER), vec3(1.0, 0.93, 0.78), 0.35), col);
     const v = inkParams.view;
-    const dbg = select(v.equal(1), vec3(value), select(v.equal(2), vec3(hatch), select(v.equal(3), vec3(pat.add(dec)), select(v.equal(4), vec3(floorInk), col))));
+    const dbg = select(v.equal(1), vec3(value), select(v.equal(2), vec3(hatch),
+      select(v.equal(3), vec3(pat.add(dec)), select(v.equal(4), vec3(floorInk), col))));
     return vec4(dbg, 1);
   })();
 
@@ -134,7 +203,7 @@ export function createInkPipeline(renderer, scene, camera) {
   const debug = uniform(0);   // 0 final, 1 colour, 2 edges, 3 normals, 4 ids
   pipeline.outputNode = Fn(() => {
     const uvc = screenUV;
-    // a slow wobble so lines look drawn, not ruled
+    // a slow wobble so outlines look drawn, not ruled
     const wob = vec2(sin(uvc.y.mul(83.0).add(uvc.x.mul(7.0))), sin(uvc.x.mul(71.0).add(uvc.y.mul(5.0)))).mul(0.6);
     const px = vec2(1).div(screenSize).mul(lineWidth);
     const at = (o) => uvc.add(o.add(wob).mul(px));
@@ -161,8 +230,8 @@ export function createInkPipeline(renderer, scene, camera) {
 
     // paper: fine grain plus soft mottling
     const pix = uvc.mul(screenSize);
-    const grain = hash(floor(pix.x).add(floor(pix.y).mul(1931.0))).sub(0.5).mul(0.05);
-    const mott = sin(uvc.x.mul(9.0).add(sin(uvc.y.mul(7.0)))).mul(sin(uvc.y.mul(11.0))).mul(0.015);
+    const grain = hash(floor(pix.x).add(floor(pix.y).mul(1931.0))).sub(0.5).mul(0.04);
+    const mott = sin(uvc.x.mul(9.0).add(sin(uvc.y.mul(7.0)))).mul(sin(uvc.y.mul(11.0))).mul(0.012);
     const final = inked.mul(float(1).add(grain).add(mott));
     const dbg = select(debug.equal(1), base,
       select(debug.equal(2), vec3(edge.oneMinus()),
