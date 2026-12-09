@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content" />
+    <meta name="theme-color" content="#0b0907" />
+    <meta name="description" content="A baked, explorable 3D study in the style of 221B Baker Street." />
+    <title>The Study</title>
+  </head>
+  <body>
+    <canvas id="view" aria-label="3D view of the study. Drag to look around."></canvas>
+
+    <header class="masthead">
+      <p class="kicker">221B</p>
+      <h1>The Study</h1>
+    </header>
+
+    <p id="hint">Drag to look around · pinch to zoom</p>
+
+    <footer class="sheet">
+      <p id="caption" aria-live="polite"></p>
+      <nav id="stations" aria-label="Stations"></nav>
+    </footer>
+
+    <div id="loading" role="status">
+      <p>Lighting the lamps…</p>
+      <div class="bar"><i></i></div>
+    </div>
+    <noscript>This viewer needs JavaScript and WebGPU or WebGL2.</noscript>
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>

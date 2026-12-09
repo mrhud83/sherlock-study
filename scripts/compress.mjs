@@ -1,0 +1,51 @@
+// Compress the baked GLB: meshopt geometry + KTX2 textures.
+//   node scripts/compress.mjs <in.glb> <out.glb>
+// Lightmaps (LM_*) -> UASTC + Zstd, anything else (colour) -> ETC1S.
+// Uses the Basis Universal wasm encoder (ktx2-encoder) so no KTX-Software install is needed.
+import { NodeIO } from '@gltf-transform/core';
+import { ALL_EXTENSIONS } from '@gltf-transform/extensions';
+import { dedup, prune, weld, meshopt } from '@gltf-transform/functions';
+import { MeshoptEncoder, MeshoptDecoder } from 'meshoptimizer';
+import { ktx2 } from 'ktx2-encoder/gltf-transform';
+import sharp from 'sharp';
+import { statSync } from 'node:fs';
+
+const [, , src, dst] = process.argv;
+if (!src || !dst) throw new Error('usage: compress.mjs <in.glb> <out.glb>');
+const LIMIT = 10 * 1024 * 1024;
+
+await MeshoptEncoder.ready;
+await MeshoptDecoder.ready;
+const io = new NodeIO()
+  .registerExtensions(ALL_EXTENSIONS)
+  .registerDependencies({ 'meshopt.encoder': MeshoptEncoder, 'meshopt.decoder': MeshoptDecoder });
+
+const doc = await io.read(src);
+
+const imageDecoder = async (buf) => {
+  const { data, info } = await sharp(buf).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+  return { width: info.width, height: info.height, data: new Uint8Array(data) };
+};
+const common = { imageDecoder, generateMipmap: true, isSetKTX2SRGBTransferFunc: true };
+const isLightmap = /^LM_/;
+
+await doc.transform(
+  dedup(),
+  prune(),
+  weld(),
+  ktx2({ ...common, pattern: isLightmap, isUASTC: true, needSupercompression: true,
+         uastcLDRQualityLevel: 2 }),
+  ktx2({ ...common, isUASTC: false, qualityLevel: 192, compressionLevel: 2 }),
+  meshopt({ encoder: MeshoptEncoder, level: 'medium' }),
+);
+
+for (const t of doc.getRoot().listTextures()) {
+  console.log(`  ${t.getName().padEnd(24)} ${t.getMimeType().padEnd(11)} ${(t.getImage().byteLength / 1024).toFixed(0)} KB`);
+}
+await io.write(dst, doc);
+const size = statSync(dst).size;
+console.log(`${dst}: ${(size / 1024 / 1024).toFixed(2)} MB`);
+if (size > LIMIT) {
+  console.error(`FAIL: over the 10 MB budget`);
+  process.exit(1);
+}

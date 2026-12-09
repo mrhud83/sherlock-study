@@ -1,0 +1,26 @@
+{
+  "name": "sherlock-study",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "bake": "\"/Applications/Blender 5.app/Contents/MacOS/Blender\" -b blender/sherlock_study_greybox.blend --python blender/bake_and_export.py -- --out build/full/study_raw.glb",
+    "compress": "node scripts/compress.mjs build/full/study_raw.glb public/study.glb",
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
+    "predev": "node scripts/copy-basis.mjs",
+    "prebuild": "node scripts/copy-basis.mjs"
+  },
+  "devDependencies": {
+    "@gltf-transform/core": "^4.5.1",
+    "@gltf-transform/extensions": "^4.5.1",
+    "@gltf-transform/functions": "^4.5.1",
+    "ktx2-encoder": "^0.6.0",
+    "meshoptimizer": "^1.3.0",
+    "sharp": "^0.35.6",
+    "vite": "^8.4.2"
+  },
+  "dependencies": {
+    "three": "^0.187.0"
+  }
+}
