@@ -6,6 +6,7 @@ import { createInkMaterial, createPaperMaterial, createInkPipeline, inkParams, P
 import './style.css';
 
 const BASE = import.meta.env.BASE_URL;
+const V = `?v=${__ASSET_VERSION__}`;   // cache-bust baked assets per content hash
 const STATIONS = [
   { cam: 'CAM_00_Overview', slug: 'study', numeral: 'I', label: 'The Study',
     caption: 'The study, at a quarter past four.' },
@@ -43,14 +44,14 @@ const ktx2 = new KTX2Loader(manager).setTranscoderPath(`${BASE}basis/`).detectSu
 const loader = new GLTFLoader(manager).setKTX2Loader(ktx2).setMeshoptDecoder(MeshoptDecoder);
 const texLoader = new THREE.TextureLoader(manager);
 const loadPattern = async (name) => {
-  const t = await texLoader.loadAsync(`${BASE}ink/${name}.png`);
+  const t = await texLoader.loadAsync(`${BASE}ink/${name}.png${V}`);
   t.wrapS = t.wrapT = THREE.RepeatWrapping;
   t.colorSpace = THREE.NoColorSpace;
   t.anisotropy = 8;
   return t;
 };
 const [gltf, patterns, decals] = await Promise.all([
-  loader.loadAsync(`${BASE}study.glb`, (e) => { if (e.total) bar.style.transform = `scaleX(${e.loaded / e.total})`; }),
+  loader.loadAsync(`${BASE}study.glb${V}`, (e) => { if (e.total) bar.style.transform = `scaleX(${e.loaded / e.total})`; }),
   loadPattern('patterns'),
   loadPattern('decals'),
 ]);
