@@ -2,40 +2,38 @@ import * as THREE from 'three/webgpu';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { KTX2Loader } from 'three/addons/loaders/KTX2Loader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
-import { createAtmosphere } from './atmosphere.js';
+import { createInkMaterial, createPaperMaterial, createInkPipeline, inkParams, PAPER } from './ink.js';
 import './style.css';
 
 const BASE = import.meta.env.BASE_URL;
 const STATIONS = [
-  { id: 'STA_00_Overview', cam: 'CAM_00_Overview', label: 'The Study',
-    caption: 'Late afternoon. The sun comes in low through the east window.' },
-  { id: 'STA_01_ThinkingChair', cam: 'CAM_01_ThinkingChair', label: 'Thinking Chair',
-    caption: 'The oxblood chair, angled toward the hearth, with a throw over the arm.' },
-  { id: 'STA_02_Desk', cam: 'CAM_02_Desk', label: 'Desk',
-    caption: 'Papers, a cold mug and a pile of books, lit from the side by the window.' },
-  { id: 'STA_03_PuzzleBox', cam: 'CAM_03_PuzzleBox', label: 'Puzzle Box',
-    caption: 'In the lit curio cabinet, a box nobody has managed to open.' },
+  { cam: 'CAM_00_Overview', slug: 'study', numeral: 'I', label: 'The Study',
+    caption: 'The study, at a quarter past four.' },
+  { cam: 'CAM_01_ThinkingChair', slug: 'chair', numeral: 'II', label: 'The Chair',
+    caption: 'The chair, in which a great deal of thinking was done.' },
+  { cam: 'CAM_02_Desk', slug: 'desk', numeral: 'III', label: 'The Desk',
+    caption: 'The desk, which had not been tidied since March.' },
+  { cam: 'CAM_03_PuzzleBox', slug: 'box', numeral: 'IV', label: 'The Box',
+    caption: 'The box, which nobody had yet contrived to open.' },
 ];
-const FRAME_ASPECT = 9 / 16;     // stations are composed for portrait
-const MAX_HFOV = 100;            // keep landscape screens from going fisheye
-const LOOK = { yaw: THREE.MathUtils.degToRad(38), pitch: THREE.MathUtils.degToRad(24) };
+const FRAME_ASPECT = 9 / 16;     // plates are composed for portrait
+const MAX_HFOV = 96;
+const LOOK = { yaw: THREE.MathUtils.degToRad(18), pitch: THREE.MathUtils.degToRad(10) };
 
 // ---------------------------------------------------------------- renderer
 const canvas = document.querySelector('#view');
-// WebGPU where available, WebGL2 otherwise (add ?webgl to force the fallback).
 const forceWebGL = new URLSearchParams(location.search).has('webgl');
-const renderer = new THREE.WebGPURenderer({ canvas, antialias: true, forceWebGL });
+const renderer = new THREE.WebGPURenderer({ canvas, antialias: false, forceWebGL });
 renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
-renderer.setSize(window.innerWidth, window.innerHeight, false);
-renderer.toneMapping = THREE.AgXToneMapping;
-renderer.toneMappingExposure = 2.0;   // Blender scene exposure +1 stop
+renderer.toneMapping = THREE.NoToneMapping;       // it's a drawing: paper is paper
 await renderer.init();
 const backend = renderer.backend.isWebGPUBackend ? 'WebGPU' : 'WebGL2';
 document.documentElement.dataset.backend = backend;
 
 const scene = new THREE.Scene();
-scene.background = new THREE.Color(0x0b0907);
+scene.background = PAPER.clone();
 const camera = new THREE.PerspectiveCamera(60, 1, 0.05, 60);
+const ink = createInkPipeline(renderer, scene, camera);
 
 // ---------------------------------------------------------------- load
 const loading = document.querySelector('#loading');
@@ -43,76 +41,79 @@ const bar = loading.querySelector('.bar > i');
 const manager = new THREE.LoadingManager();
 const ktx2 = new KTX2Loader(manager).setTranscoderPath(`${BASE}basis/`).detectSupport(renderer);
 const loader = new GLTFLoader(manager).setKTX2Loader(ktx2).setMeshoptDecoder(MeshoptDecoder);
+const texLoader = new THREE.TextureLoader(manager);
+const loadPattern = async (name) => {
+  const t = await texLoader.loadAsync(`${BASE}ink/${name}.png`);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.colorSpace = THREE.NoColorSpace;
+  t.anisotropy = 8;
+  return t;
+};
+const [gltf, patterns, decals] = await Promise.all([
+  loader.loadAsync(`${BASE}study.glb`, (e) => { if (e.total) bar.style.transform = `scaleX(${e.loaded / e.total})`; }),
+  loadPattern('patterns'),
+  loadPattern('decals'),
+]);
+decals.wrapS = decals.wrapT = THREE.ClampToEdgeWrapping;
 
-const gltf = await loader.loadAsync(`${BASE}study.glb`, (e) => {
-  if (e.total) bar.style.transform = `scaleX(${e.loaded / e.total})`;
-});
-const maxAniso = renderer.getMaxAnisotropy?.() ?? 4;
-
-// Baked atlases arrive as emissive materials; show them unlit.
+const paperMat = createPaperMaterial();
 gltf.scene.traverse((o) => {
   if (!o.isMesh) return;
   const src = o.material;
-  const color = src.emissive.clone().multiplyScalar(src.emissiveIntensity ?? 1);
-  const map = src.emissiveMap ?? null;
-  if (map) { map.anisotropy = Math.min(8, maxAniso); map.colorSpace = THREE.SRGBColorSpace; }
-  o.material = new THREE.MeshBasicNodeMaterial({ map, color, name: src.name });
+  const lightmap = src.emissiveMap ?? null;
+  if (lightmap && o.geometry.attributes.color) {
+    lightmap.colorSpace = THREE.SRGBColorSpace;
+    o.userData.lightmap = lightmap; o.userData.lightScale = src.emissiveIntensity;
+    o.material = createInkMaterial({ lightmap, lightScale: src.emissiveIntensity ?? 1, patterns, decals });
+  } else {
+    o.material = paperMat;
+  }
   src.dispose();
 });
 scene.add(gltf.scene);
 gltf.scene.updateMatrixWorld(true);
 
-const quality = matchMedia('(max-width: 600px)').matches ? 0.6 : 1;
-const atmosphere = createAtmosphere(scene, { quality });
-
 // ---------------------------------------------------------------- stations
-const tmpQ = new THREE.Quaternion();
 for (const s of STATIONS) {
   const cam = gltf.scene.getObjectByName(s.cam);
-  const target = gltf.scene.getObjectByName(s.id);
   if (!cam) throw new Error(`missing camera ${s.cam}`);
   s.position = cam.getWorldPosition(new THREE.Vector3());
-  const dir = target
-    ? target.getWorldPosition(new THREE.Vector3()).sub(s.position).normalize()
-    : new THREE.Vector3(0, 0, -1).applyQuaternion(cam.getWorldQuaternion(tmpQ));
+  const dir = new THREE.Vector3(0, 0, -1).applyQuaternion(cam.getWorldQuaternion(new THREE.Quaternion()));
   s.yaw = Math.atan2(-dir.x, -dir.z);
   s.pitch = Math.asin(THREE.MathUtils.clamp(dir.y, -1, 1));
-  s.fov = cam.fov;               // vertical, composed for 9:16
+  s.fov = cam.userData.vfov_deg ?? cam.fov;
 }
 
 const view = { pos: new THREE.Vector3(), yaw: 0, pitch: 0, fov: 60 };
-const look = { yaw: 0, pitch: 0, zoom: 1 };   // user offsets inside a station
+const look = { yaw: 0, pitch: 0, zoom: 1 };
 let current = 0;
 let tween = null;
 
 function fovFor(stationFov, zoom) {
-  const vfov = stationFov * zoom;
   const aspect = camera.aspect;
-  const t = Math.tan(THREE.MathUtils.degToRad(vfov) / 2);
-  // Narrower than 9:16: keep the composed horizontal extent. Wider: keep vertical, cap hfov.
-  let v = aspect < FRAME_ASPECT ? 2 * Math.atan(t * FRAME_ASPECT / aspect) : 2 * Math.atan(t);
+  const t = Math.tan(THREE.MathUtils.degToRad(stationFov * zoom) / 2);
+  // Narrower than 9:16 keeps the composed width; wider keeps the height, with a cap.
+  const v = aspect < FRAME_ASPECT ? 2 * Math.atan(t * FRAME_ASPECT / aspect) : 2 * Math.atan(t);
   const maxV = 2 * Math.atan(Math.tan(THREE.MathUtils.degToRad(MAX_HFOV) / 2) / aspect);
   return THREE.MathUtils.radToDeg(Math.min(v, maxV));
 }
-
 const ease = (x) => (x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2);
 const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 
 function goTo(i, instant = false) {
   const s = STATIONS[i];
-  const from = { pos: view.pos.clone(), yaw: view.yaw, pitch: view.pitch, fov: view.fov };
+  const from = { pos: view.pos.clone(), yaw: view.yaw + look.yaw, pitch: view.pitch + look.pitch, fov: view.fov };
   current = i;
   look.yaw = look.pitch = 0; look.zoom = 1;
   if (instant) {
-    view.pos.copy(s.position); view.yaw = s.yaw; view.pitch = s.pitch; view.fov = s.fov;
-    tween = null;
+    view.pos.copy(s.position); view.yaw = s.yaw; view.pitch = s.pitch; view.fov = s.fov; tween = null;
   } else {
-    tween = { from, start: performance.now(), dur: 1400 };
+    tween = { from, start: performance.now(), dur: 1500 };
   }
   ui.select(i);
 }
 
-// ---------------------------------------------------------------- input: drag to look, pinch/wheel to zoom
+// ---------------------------------------------------------------- input
 const pointers = new Map();
 let pinch0 = 0, zoom0 = 1;
 canvas.addEventListener('pointerdown', (e) => {
@@ -136,7 +137,7 @@ canvas.addEventListener('pointermove', (e) => {
   } else if (pointers.size === 2) {
     const [a, b] = [...pointers.values()];
     const d = Math.hypot(a.x - b.x, a.y - b.y);
-    if (pinch0 > 0) look.zoom = THREE.MathUtils.clamp(zoom0 * pinch0 / d, 0.55, 1.1);
+    if (pinch0 > 0) look.zoom = THREE.MathUtils.clamp(zoom0 * pinch0 / d, 0.65, 1.08);
   }
 });
 const up = (e) => { pointers.delete(e.pointerId); pinch0 = 0; };
@@ -144,7 +145,7 @@ canvas.addEventListener('pointerup', up);
 canvas.addEventListener('pointercancel', up);
 canvas.addEventListener('wheel', (e) => {
   e.preventDefault();
-  look.zoom = THREE.MathUtils.clamp(look.zoom * Math.exp(e.deltaY * 0.001), 0.55, 1.1);
+  look.zoom = THREE.MathUtils.clamp(look.zoom * Math.exp(e.deltaY * 0.001), 0.65, 1.08);
 }, { passive: false });
 window.addEventListener('keydown', (e) => {
   const n = Number(e.key);
@@ -157,11 +158,12 @@ window.addEventListener('keydown', (e) => {
 const ui = (() => {
   const nav = document.querySelector('#stations');
   const caption = document.querySelector('#caption');
+  const plateNo = document.querySelector('#plate-no');
   const hint = document.querySelector('#hint');
   const buttons = STATIONS.map((s, i) => {
     const b = document.createElement('button');
     b.type = 'button';
-    b.innerHTML = `<span class="n">${String(i).padStart(2, '0')}</span><span class="l">${s.label}</span>`;
+    b.innerHTML = `<span class="n">${s.numeral}</span><span class="l">${s.label}</span>`;
     b.addEventListener('click', () => goTo(i));
     nav.append(b);
     return b;
@@ -170,7 +172,8 @@ const ui = (() => {
     select(i) {
       buttons.forEach((b, j) => b.setAttribute('aria-pressed', String(i === j)));
       caption.textContent = STATIONS[i].caption;
-      history.replaceState(null, '', `#${STATIONS[i].cam.slice(7).toLowerCase()}`);
+      plateNo.textContent = `Plate ${STATIONS[i].numeral}`;
+      history.replaceState(null, '', `#${STATIONS[i].slug}`);
     },
     hideHint() { hint.classList.add('gone'); },
   };
@@ -178,15 +181,17 @@ const ui = (() => {
 
 // ---------------------------------------------------------------- loop
 function resize() {
-  const w = window.innerWidth, h = window.innerHeight;
+  const w = canvas.clientWidth, h = canvas.clientHeight;
+  if (!w || !h) return;
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
   renderer.setSize(w, h, false);
   camera.aspect = w / h;
+  ink.lineWidth.value = Math.max(1, renderer.getPixelRatio() * 0.75);
 }
-window.addEventListener('resize', resize);
+new ResizeObserver(resize).observe(canvas);
 resize();
 
-const start = STATIONS.findIndex((s) => `#${s.cam.slice(7).toLowerCase()}` === location.hash);
+const start = STATIONS.findIndex((s) => `#${s.slug}` === location.hash);
 goTo(Math.max(0, start), true);
 
 const t0 = performance.now();
@@ -201,19 +206,16 @@ renderer.setAnimationLoop((now) => {
     view.fov = THREE.MathUtils.lerp(tween.from.fov, s.fov, e);
     if (k >= 1) tween = null;
   }
-  // gentle handheld drift so the still frame breathes
   const t = (now - t0) / 1000;
-  const swayY = Math.sin(t * 0.21) * 0.006, swayP = Math.sin(t * 0.17 + 1.3) * 0.004;
+  const swayY = Math.sin(t * 0.19) * 0.004, swayP = Math.sin(t * 0.15 + 1.3) * 0.003;
   camera.position.copy(view.pos);
-  // grab-style: dragging moves the scene with the finger
   camera.rotation.set(view.pitch + look.pitch + swayP, view.yaw + look.yaw + swayY, 0, 'YXZ');
-  const fov = fovFor(view.fov, look.zoom);
-  if (Math.abs(fov - camera.fov) > 1e-3) { camera.fov = fov; }
+  camera.fov = fovFor(view.fov, look.zoom);
   camera.updateProjectionMatrix();
-  renderer.render(scene, camera);
+  ink.pipeline.render();
 });
 
 loading.classList.add('done');
 setTimeout(() => loading.remove(), 800);
 console.info(`[study] ${backend}`);
-window.__study = { renderer, scene, goTo, atmosphere };
+window.__study = { renderer, scene, camera, goTo, inkParams, ink };

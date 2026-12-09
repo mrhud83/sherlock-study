@@ -1,59 +1,66 @@
-# The Study
+# The Detective's Study
 
-A mobile-first web viewer for a baked 3D greybox of a Victorian study, built with Vite and three.js.
+An explorable pen-and-ink drawing of a tall Victorian study, in four plates. It is built with
+Blender, gltf-transform, Vite and three.js (WebGPU with a WebGL2 fallback), and deployed to GitHub Pages.
 
 ## Pipeline
 
 ```
-blender/build_study.py         -> blender/sherlock_study_greybox.blend   (greybox source)
-blender/bake_and_export.py     -> build/full/study_raw.glb + lightmaps     (Cycles bake, Metal GPU)
-scripts/compress.mjs           -> public/study.glb                         (meshopt + KTX2)
-vite build                     -> dist/                                    (deployed to GitHub Pages)
+scripts/build-ink-art.mjs     -> art/*.svg, public/ink/patterns.png, public/ink/decals.png
+blender/build_study_ink.py    -> blender/study_ink.blend                       (the room)
+blender/bake_and_export.py    -> build/full/study_raw.glb + lightmaps            (Cycles bake, Metal GPU)
+scripts/compress.mjs          -> public/study.glb                                (meshopt + KTX2, fails over 10 MB)
+vite build                    -> dist/                                           (GitHub Pages)
 ```
 
 ```bash
 npm install
-npm run bake        # ~20 s on an M1 Max; needs Blender 5.3 at /Applications/Blender 5.app
-npm run compress    # fails if the GLB is over 10 MB
+npm run assets   # art + scene + bake + compress, about 3 minutes on an M1 Max
 npm run dev
 ```
 
-CI does not run Blender. It builds from the committed `public/study.glb`, so re-run `bake` and
-`compress` and commit the GLB after changing the scene.
+CI does not run Blender. It builds from the committed `public/study.glb` and `public/ink/*.png`.
+
+### The room (`blender/build_study_ink.py`)
+
+The proportions are exaggerated on purpose:
+- a 7 m ceiling;
+- a tall arched window with heavy velvet curtains;
+- a damask chimney breast running to the top of the frame;
+- bookcases 4.3 m tall;
+- spindly turned legs, and a black wingback with claw feet and a fringed throw.
+
+Small oddities fill out the scene: a skull on the mantel, a black urn, a bell jar, a bare-tree picture, and the puzzle box with its dial.
+There is no south wall: the room is staged like a set and every camera faces north.
+
+Each material carries `ink_albedo` (paper 1 … ink 0) and `ink_pattern`, a pattern id shared with
+`src/ink.js`.
 
 ### Bake (`blender/bake_and_export.py`)
 
-- Removes `Atmosphere_Volume_PREVIEWONLY` and `Window_Glass`. Light shafts and dust are done on the web side.
-- Realises bevels and parenting, then joins meshes into four atlases: **Shell** (shell and window,
-  2048), **FireplaceBuiltins** (1024), **Furniture** (2048) and **Props** (1024). That's one draw call per atlas.
-- Culls faces nobody can see (outer faces of the shell, undersides resting on the floor), then adds a
-  `Lightmap` UV (Smart UV Project, island margin 0.02) and repacks it.
-- Bakes Cycles `COMBINED` with direct and indirect diffuse, transmission and emission, and no glossy,
-  at 128 samples on the Metal GPU. It then denoises each atlas with OpenImageDenoise via the compositor.
-- Metals are baked as dielectrics of the same colour. With glossy excluded they would otherwise come out black.
-- Each atlas is scaled into 0-1 and stored as sRGB. The material emits the texture, with an emission
-  strength that restores the HDR range (capped at 4, so lamp hotspots clip).
-- Exports a GLB with the four cameras, the existing empties and `STA_*` station empties at each camera's look-at target.
-  Normals are not exported (unlit).
-- The sky and tree cards outside the window are exported with flat emissive colours instead of being baked.
+- Bakes **light only**: every surface is a neutral grey diffuse, using Cycles DIFFUSE direct + indirect
+  without the colour term, at 128 spp. The atlases are denoised with OpenImageDenoise through the compositor.
+- Writes per-face ink data into a float colour attribute `Ink` = (albedo, pattern/32, emit, 1).
+- UV map `UVMap` holds world-scale planar coordinates for patterns, or 0..1 per face for decals.
+  `Lightmap` is Smart UV Project packed per atlas: Shell and Furniture at 2048, FireplaceBuiltins and Props at 1024.
+  The island margin is about 4 texels. A 0.02 margin collapses the thousands of book and leg islands to zero
+  size, and the script reports any collapsed faces.
+- Joins meshes per atlas: five draw calls including the paper sky. Exports normals for the outline pass, plus
+  the cameras (with a `vfov_deg` extra) and `STA_*` station empties.
 
-`--quick` bakes at 16 samples and 1/4 resolution, for testing the pipeline.
+### Viewer (`src/ink.js`, `src/main.js`)
 
-### Compression (`scripts/compress.mjs`)
+- **Ink material:** baked light × surface tone sets the hatching density. Up to three crossing layers
+  of slightly wobbly pen lines are laid in world space on each surface's dominant plane, and
+  fade to flat tone when they get smaller than a pixel. Damask, fleur upholstery, rug sprigs, floorboards, fringe and
+  the decals are drawn as ink on top. The flames are the only colour, and they flicker.
+- **Outline pass:** a `RenderPipeline` pass with MRT (colour, normals, ink ids). It draws lines
+  where 1/z has curvature (depth edges and creases), where normals turn, or where tone or pattern
+  changes. A paper-grain layer goes on last.
+- Four plates composed for portrait 9:16. Wider screens keep the vertical framing, with the horizontal
+  FOV capped at 96°. Drag to look about, pinch or scroll to zoom. Keys 1-4 and the arrow keys switch plates,
+  and `#study`, `#chair`, `#desk` and `#box` deep-link to one. `?webgl` forces the WebGL2 backend.
+- Debug: `__study.ink.debug.value` (1 colour, 2 edges, 3 normals, 4 ids) and
+  `__study.inkParams.view.value` (1 tone, 2 hatch, 3 patterns, 4 floorboards).
 
-meshopt geometry. KTX2 via the Basis Universal wasm encoder (`ktx2-encoder`), so KTX-Software
-doesn't need to be installed. Lightmaps (`LM_*`) use UASTC + Zstd, and any colour textures use ETC1S.
-Every baked atlas is a lightmap, so all four are UASTC.
-
-## Viewer
-
-- `WebGPURenderer`, which falls back to WebGL2 automatically (`?webgl` forces the fallback). AgX tone mapping at
-  exposure 2 (Blender's +1 stop), pixel ratio capped at 2.
-- Baked materials are replaced by unlit `MeshBasicNodeMaterial`s.
-- Four stations from the Blender cameras. Each is composed for 9:16: narrower screens keep the horizontal
-  framing, and wider ones keep the vertical framing with the horizontal FOV capped at 100°.
-- Drag to look around (±38° yaw, ±24° pitch) and pinch or scroll to zoom. Keys 1-4 and the arrow keys
-  switch stations, and `#overview`, `#thinkingchair`, `#desk` and `#puzzlebox` deep-link to one.
-- Light shafts: each pixel raymarches the beam volume (the window rectangle swept along the sun direction),
-  clipped against the scene depth buffer and masked by the glazing bars.
-- Dust: instanced sprites, mostly seeded inside the beam and lit by the same window mask.
+The original greybox (`blender/build_study.py`, `sherlock_study_greybox.blend`) is kept for reference.

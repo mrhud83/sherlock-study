@@ -1,0 +1,101 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512"><rect width="512" height="512" fill="#fff"/><g transform="translate(0,0) scale(0.95)"><g>
+    <path d="M0,-160 C38,-132 72,-86 64,-30 C58,20 26,58 6,118" fill="none" stroke="#000" stroke-width="7"/>
+    <path d="M0,-118 C26,-92 30,-50 0,-8 Z" fill="#000"/>
+    <path d="M0,0 C26,-18 54,-38 48,-74 C34,-52 18,-30 0,0 Z" fill="#000"/>
+    <path d="M4,14 C34,10 62,-6 84,-36 C70,-6 44,18 4,26 Z" fill="#000"/>
+    <path d="M14,52 C54,30 92,46 88,82 C84,108 56,106 60,86 C63,72 78,74 76,84" fill="none" stroke="#000" stroke-width="6" stroke-linecap="round"/>
+    <path d="M0,118 C20,126 34,146 20,170 C12,152 4,140 0,134 Z" fill="#000"/>
+    <path d="M64,-30 C92,-44 116,-30 112,-6 C108,12 90,12 90,0" fill="none" stroke="#000" stroke-width="5" stroke-linecap="round"/>
+    <circle cx="96" cy="44" r="6" fill="#000"/>
+    <circle cx="40" cy="-150" r="5" fill="#000"/>
+    <path d="M0,-176 C10,-186 10,-196 0,-206 C-10,-196 -10,-186 0,-176 Z" fill="#000"/><g transform="scale(-1,1)">
+    <path d="M0,-160 C38,-132 72,-86 64,-30 C58,20 26,58 6,118" fill="none" stroke="#000" stroke-width="7"/>
+    <path d="M0,-118 C26,-92 30,-50 0,-8 Z" fill="#000"/>
+    <path d="M0,0 C26,-18 54,-38 48,-74 C34,-52 18,-30 0,0 Z" fill="#000"/>
+    <path d="M4,14 C34,10 62,-6 84,-36 C70,-6 44,18 4,26 Z" fill="#000"/>
+    <path d="M14,52 C54,30 92,46 88,82 C84,108 56,106 60,86 C63,72 78,74 76,84" fill="none" stroke="#000" stroke-width="6" stroke-linecap="round"/>
+    <path d="M0,118 C20,126 34,146 20,170 C12,152 4,140 0,134 Z" fill="#000"/>
+    <path d="M64,-30 C92,-44 116,-30 112,-6 C108,12 90,12 90,0" fill="none" stroke="#000" stroke-width="5" stroke-linecap="round"/>
+    <circle cx="96" cy="44" r="6" fill="#000"/>
+    <circle cx="40" cy="-150" r="5" fill="#000"/>
+    <path d="M0,-176 C10,-186 10,-196 0,-206 C-10,-196 -10,-186 0,-176 Z" fill="#000"/></g></g></g><g transform="translate(512,0) scale(0.95)"><g>
+    <path d="M0,-160 C38,-132 72,-86 64,-30 C58,20 26,58 6,118" fill="none" stroke="#000" stroke-width="7"/>
+    <path d="M0,-118 C26,-92 30,-50 0,-8 Z" fill="#000"/>
+    <path d="M0,0 C26,-18 54,-38 48,-74 C34,-52 18,-30 0,0 Z" fill="#000"/>
+    <path d="M4,14 C34,10 62,-6 84,-36 C70,-6 44,18 4,26 Z" fill="#000"/>
+    <path d="M14,52 C54,30 92,46 88,82 C84,108 56,106 60,86 C63,72 78,74 76,84" fill="none" stroke="#000" stroke-width="6" stroke-linecap="round"/>
+    <path d="M0,118 C20,126 34,146 20,170 C12,152 4,140 0,134 Z" fill="#000"/>
+    <path d="M64,-30 C92,-44 116,-30 112,-6 C108,12 90,12 90,0" fill="none" stroke="#000" stroke-width="5" stroke-linecap="round"/>
+    <circle cx="96" cy="44" r="6" fill="#000"/>
+    <circle cx="40" cy="-150" r="5" fill="#000"/>
+    <path d="M0,-176 C10,-186 10,-196 0,-206 C-10,-196 -10,-186 0,-176 Z" fill="#000"/><g transform="scale(-1,1)">
+    <path d="M0,-160 C38,-132 72,-86 64,-30 C58,20 26,58 6,118" fill="none" stroke="#000" stroke-width="7"/>
+    <path d="M0,-118 C26,-92 30,-50 0,-8 Z" fill="#000"/>
+    <path d="M0,0 C26,-18 54,-38 48,-74 C34,-52 18,-30 0,0 Z" fill="#000"/>
+    <path d="M4,14 C34,10 62,-6 84,-36 C70,-6 44,18 4,26 Z" fill="#000"/>
+    <path d="M14,52 C54,30 92,46 88,82 C84,108 56,106 60,86 C63,72 78,74 76,84" fill="none" stroke="#000" stroke-width="6" stroke-linecap="round"/>
+    <path d="M0,118 C20,126 34,146 20,170 C12,152 4,140 0,134 Z" fill="#000"/>
+    <path d="M64,-30 C92,-44 116,-30 112,-6 C108,12 90,12 90,0" fill="none" stroke="#000" stroke-width="5" stroke-linecap="round"/>
+    <circle cx="96" cy="44" r="6" fill="#000"/>
+    <circle cx="40" cy="-150" r="5" fill="#000"/>
+    <path d="M0,-176 C10,-186 10,-196 0,-206 C-10,-196 -10,-186 0,-176 Z" fill="#000"/></g></g></g><g transform="translate(0,512) scale(0.95)"><g>
+    <path d="M0,-160 C38,-132 72,-86 64,-30 C58,20 26,58 6,118" fill="none" stroke="#000" stroke-width="7"/>
+    <path d="M0,-118 C26,-92 30,-50 0,-8 Z" fill="#000"/>
+    <path d="M0,0 C26,-18 54,-38 48,-74 C34,-52 18,-30 0,0 Z" fill="#000"/>
+    <path d="M4,14 C34,10 62,-6 84,-36 C70,-6 44,18 4,26 Z" fill="#000"/>
+    <path d="M14,52 C54,30 92,46 88,82 C84,108 56,106 60,86 C63,72 78,74 76,84" fill="none" stroke="#000" stroke-width="6" stroke-linecap="round"/>
+    <path d="M0,118 C20,126 34,146 20,170 C12,152 4,140 0,134 Z" fill="#000"/>
+    <path d="M64,-30 C92,-44 116,-30 112,-6 C108,12 90,12 90,0" fill="none" stroke="#000" stroke-width="5" stroke-linecap="round"/>
+    <circle cx="96" cy="44" r="6" fill="#000"/>
+    <circle cx="40" cy="-150" r="5" fill="#000"/>
+    <path d="M0,-176 C10,-186 10,-196 0,-206 C-10,-196 -10,-186 0,-176 Z" fill="#000"/><g transform="scale(-1,1)">
+    <path d="M0,-160 C38,-132 72,-86 64,-30 C58,20 26,58 6,118" fill="none" stroke="#000" stroke-width="7"/>
+    <path d="M0,-118 C26,-92 30,-50 0,-8 Z" fill="#000"/>
+    <path d="M0,0 C26,-18 54,-38 48,-74 C34,-52 18,-30 0,0 Z" fill="#000"/>
+    <path d="M4,14 C34,10 62,-6 84,-36 C70,-6 44,18 4,26 Z" fill="#000"/>
+    <path d="M14,52 C54,30 92,46 88,82 C84,108 56,106 60,86 C63,72 78,74 76,84" fill="none" stroke="#000" stroke-width="6" stroke-linecap="round"/>
+    <path d="M0,118 C20,126 34,146 20,170 C12,152 4,140 0,134 Z" fill="#000"/>
+    <path d="M64,-30 C92,-44 116,-30 112,-6 C108,12 90,12 90,0" fill="none" stroke="#000" stroke-width="5" stroke-linecap="round"/>
+    <circle cx="96" cy="44" r="6" fill="#000"/>
+    <circle cx="40" cy="-150" r="5" fill="#000"/>
+    <path d="M0,-176 C10,-186 10,-196 0,-206 C-10,-196 -10,-186 0,-176 Z" fill="#000"/></g></g></g><g transform="translate(512,512) scale(0.95)"><g>
+    <path d="M0,-160 C38,-132 72,-86 64,-30 C58,20 26,58 6,118" fill="none" stroke="#000" stroke-width="7"/>
+    <path d="M0,-118 C26,-92 30,-50 0,-8 Z" fill="#000"/>
+    <path d="M0,0 C26,-18 54,-38 48,-74 C34,-52 18,-30 0,0 Z" fill="#000"/>
+    <path d="M4,14 C34,10 62,-6 84,-36 C70,-6 44,18 4,26 Z" fill="#000"/>
+    <path d="M14,52 C54,30 92,46 88,82 C84,108 56,106 60,86 C63,72 78,74 76,84" fill="none" stroke="#000" stroke-width="6" stroke-linecap="round"/>
+    <path d="M0,118 C20,126 34,146 20,170 C12,152 4,140 0,134 Z" fill="#000"/>
+    <path d="M64,-30 C92,-44 116,-30 112,-6 C108,12 90,12 90,0" fill="none" stroke="#000" stroke-width="5" stroke-linecap="round"/>
+    <circle cx="96" cy="44" r="6" fill="#000"/>
+    <circle cx="40" cy="-150" r="5" fill="#000"/>
+    <path d="M0,-176 C10,-186 10,-196 0,-206 C-10,-196 -10,-186 0,-176 Z" fill="#000"/><g transform="scale(-1,1)">
+    <path d="M0,-160 C38,-132 72,-86 64,-30 C58,20 26,58 6,118" fill="none" stroke="#000" stroke-width="7"/>
+    <path d="M0,-118 C26,-92 30,-50 0,-8 Z" fill="#000"/>
+    <path d="M0,0 C26,-18 54,-38 48,-74 C34,-52 18,-30 0,0 Z" fill="#000"/>
+    <path d="M4,14 C34,10 62,-6 84,-36 C70,-6 44,18 4,26 Z" fill="#000"/>
+    <path d="M14,52 C54,30 92,46 88,82 C84,108 56,106 60,86 C63,72 78,74 76,84" fill="none" stroke="#000" stroke-width="6" stroke-linecap="round"/>
+    <path d="M0,118 C20,126 34,146 20,170 C12,152 4,140 0,134 Z" fill="#000"/>
+    <path d="M64,-30 C92,-44 116,-30 112,-6 C108,12 90,12 90,0" fill="none" stroke="#000" stroke-width="5" stroke-linecap="round"/>
+    <circle cx="96" cy="44" r="6" fill="#000"/>
+    <circle cx="40" cy="-150" r="5" fill="#000"/>
+    <path d="M0,-176 C10,-186 10,-196 0,-206 C-10,-196 -10,-186 0,-176 Z" fill="#000"/></g></g></g><g transform="translate(256,256) scale(0.95)"><g>
+    <path d="M0,-160 C38,-132 72,-86 64,-30 C58,20 26,58 6,118" fill="none" stroke="#000" stroke-width="7"/>
+    <path d="M0,-118 C26,-92 30,-50 0,-8 Z" fill="#000"/>
+    <path d="M0,0 C26,-18 54,-38 48,-74 C34,-52 18,-30 0,0 Z" fill="#000"/>
+    <path d="M4,14 C34,10 62,-6 84,-36 C70,-6 44,18 4,26 Z" fill="#000"/>
+    <path d="M14,52 C54,30 92,46 88,82 C84,108 56,106 60,86 C63,72 78,74 76,84" fill="none" stroke="#000" stroke-width="6" stroke-linecap="round"/>
+    <path d="M0,118 C20,126 34,146 20,170 C12,152 4,140 0,134 Z" fill="#000"/>
+    <path d="M64,-30 C92,-44 116,-30 112,-6 C108,12 90,12 90,0" fill="none" stroke="#000" stroke-width="5" stroke-linecap="round"/>
+    <circle cx="96" cy="44" r="6" fill="#000"/>
+    <circle cx="40" cy="-150" r="5" fill="#000"/>
+    <path d="M0,-176 C10,-186 10,-196 0,-206 C-10,-196 -10,-186 0,-176 Z" fill="#000"/><g transform="scale(-1,1)">
+    <path d="M0,-160 C38,-132 72,-86 64,-30 C58,20 26,58 6,118" fill="none" stroke="#000" stroke-width="7"/>
+    <path d="M0,-118 C26,-92 30,-50 0,-8 Z" fill="#000"/>
+    <path d="M0,0 C26,-18 54,-38 48,-74 C34,-52 18,-30 0,0 Z" fill="#000"/>
+    <path d="M4,14 C34,10 62,-6 84,-36 C70,-6 44,18 4,26 Z" fill="#000"/>
+    <path d="M14,52 C54,30 92,46 88,82 C84,108 56,106 60,86 C63,72 78,74 76,84" fill="none" stroke="#000" stroke-width="6" stroke-linecap="round"/>
+    <path d="M0,118 C20,126 34,146 20,170 C12,152 4,140 0,134 Z" fill="#000"/>
+    <path d="M64,-30 C92,-44 116,-30 112,-6 C108,12 90,12 90,0" fill="none" stroke="#000" stroke-width="5" stroke-linecap="round"/>
+    <circle cx="96" cy="44" r="6" fill="#000"/>
+    <circle cx="40" cy="-150" r="5" fill="#000"/>
+    <path d="M0,-176 C10,-186 10,-196 0,-206 C-10,-196 -10,-186 0,-176 Z" fill="#000"/></g></g></g><g transform="translate(256,0)"><g><path transform="rotate(0)" d="M0,-6 C10,-16 8,-30 0,-38 C-8,-30 -10,-16 0,-6 Z" fill="#000"/><path transform="rotate(45)" d="M0,-6 C10,-16 8,-30 0,-38 C-8,-30 -10,-16 0,-6 Z" fill="#000"/><path transform="rotate(90)" d="M0,-6 C10,-16 8,-30 0,-38 C-8,-30 -10,-16 0,-6 Z" fill="#000"/><path transform="rotate(135)" d="M0,-6 C10,-16 8,-30 0,-38 C-8,-30 -10,-16 0,-6 Z" fill="#000"/><path transform="rotate(180)" d="M0,-6 C10,-16 8,-30 0,-38 C-8,-30 -10,-16 0,-6 Z" fill="#000"/><path transform="rotate(225)" d="M0,-6 C10,-16 8,-30 0,-38 C-8,-30 -10,-16 0,-6 Z" fill="#000"/><path transform="rotate(270)" d="M0,-6 C10,-16 8,-30 0,-38 C-8,-30 -10,-16 0,-6 Z" fill="#000"/><path transform="rotate(315)" d="M0,-6 C10,-16 8,-30 0,-38 C-8,-30 -10,-16 0,-6 Z" fill="#000"/><circle r="7" fill="#fff" stroke="#000" stroke-width="4"/></g></g><g transform="translate(256,512)"><g><path transform="rotate(0)" d="M0,-6 C10,-16 8,-30 0,-38 C-8,-30 -10,-16 0,-6 Z" fill="#000"/><path transform="rotate(45)" d="M0,-6 C10,-16 8,-30 0,-38 C-8,-30 -10,-16 0,-6 Z" fill="#000"/><path transform="rotate(90)" d="M0,-6 C10,-16 8,-30 0,-38 C-8,-30 -10,-16 0,-6 Z" fill="#000"/><path transform="rotate(135)" d="M0,-6 C10,-16 8,-30 0,-38 C-8,-30 -10,-16 0,-6 Z" fill="#000"/><path transform="rotate(180)" d="M0,-6 C10,-16 8,-30 0,-38 C-8,-30 -10,-16 0,-6 Z" fill="#000"/><path transform="rotate(225)" d="M0,-6 C10,-16 8,-30 0,-38 C-8,-30 -10,-16 0,-6 Z" fill="#000"/><path transform="rotate(270)" d="M0,-6 C10,-16 8,-30 0,-38 C-8,-30 -10,-16 0,-6 Z" fill="#000"/><path transform="rotate(315)" d="M0,-6 C10,-16 8,-30 0,-38 C-8,-30 -10,-16 0,-6 Z" fill="#000"/><circle r="7" fill="#fff" stroke="#000" stroke-width="4"/></g></g><g transform="translate(0,256)"><g><path transform="rotate(0)" d="M0,-6 C10,-16 8,-30 0,-38 C-8,-30 -10,-16 0,-6 Z" fill="#000"/><path transform="rotate(45)" d="M0,-6 C10,-16 8,-30 0,-38 C-8,-30 -10,-16 0,-6 Z" fill="#000"/><path transform="rotate(90)" d="M0,-6 C10,-16 8,-30 0,-38 C-8,-30 -10,-16 0,-6 Z" fill="#000"/><path transform="rotate(135)" d="M0,-6 C10,-16 8,-30 0,-38 C-8,-30 -10,-16 0,-6 Z" fill="#000"/><path transform="rotate(180)" d="M0,-6 C10,-16 8,-30 0,-38 C-8,-30 -10,-16 0,-6 Z" fill="#000"/><path transform="rotate(225)" d="M0,-6 C10,-16 8,-30 0,-38 C-8,-30 -10,-16 0,-6 Z" fill="#000"/><path transform="rotate(270)" d="M0,-6 C10,-16 8,-30 0,-38 C-8,-30 -10,-16 0,-6 Z" fill="#000"/><path transform="rotate(315)" d="M0,-6 C10,-16 8,-30 0,-38 C-8,-30 -10,-16 0,-6 Z" fill="#000"/><circle r="7" fill="#fff" stroke="#000" stroke-width="4"/></g></g><g transform="translate(512,256)"><g><path transform="rotate(0)" d="M0,-6 C10,-16 8,-30 0,-38 C-8,-30 -10,-16 0,-6 Z" fill="#000"/><path transform="rotate(45)" d="M0,-6 C10,-16 8,-30 0,-38 C-8,-30 -10,-16 0,-6 Z" fill="#000"/><path transform="rotate(90)" d="M0,-6 C10,-16 8,-30 0,-38 C-8,-30 -10,-16 0,-6 Z" fill="#000"/><path transform="rotate(135)" d="M0,-6 C10,-16 8,-30 0,-38 C-8,-30 -10,-16 0,-6 Z" fill="#000"/><path transform="rotate(180)" d="M0,-6 C10,-16 8,-30 0,-38 C-8,-30 -10,-16 0,-6 Z" fill="#000"/><path transform="rotate(225)" d="M0,-6 C10,-16 8,-30 0,-38 C-8,-30 -10,-16 0,-6 Z" fill="#000"/><path transform="rotate(270)" d="M0,-6 C10,-16 8,-30 0,-38 C-8,-30 -10,-16 0,-6 Z" fill="#000"/><path transform="rotate(315)" d="M0,-6 C10,-16 8,-30 0,-38 C-8,-30 -10,-16 0,-6 Z" fill="#000"/><circle r="7" fill="#fff" stroke="#000" stroke-width="4"/></g></g></svg>

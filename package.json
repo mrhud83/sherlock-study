@@ -3,13 +3,16 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "bake": "\"/Applications/Blender 5.app/Contents/MacOS/Blender\" -b blender/sherlock_study_greybox.blend --python blender/bake_and_export.py -- --out build/full/study_raw.glb",
+    "art": "node scripts/build-ink-art.mjs",
+    "scene": "\"/Applications/Blender 5.app/Contents/MacOS/Blender\" -b --python blender/build_study_ink.py -- blender/study_ink.blend",
+    "bake": "\"/Applications/Blender 5.app/Contents/MacOS/Blender\" -b blender/study_ink.blend --python blender/bake_and_export.py -- --out build/full/study_raw.glb",
     "compress": "node scripts/compress.mjs build/full/study_raw.glb public/study.glb",
+    "assets": "npm run art && npm run scene && npm run bake && npm run compress",
+    "predev": "node scripts/copy-basis.mjs",
+    "prebuild": "node scripts/copy-basis.mjs",
     "dev": "vite",
     "build": "vite build",
-    "preview": "vite preview",
-    "predev": "node scripts/copy-basis.mjs",
-    "prebuild": "node scripts/copy-basis.mjs"
+    "preview": "vite preview"
   },
   "devDependencies": {
     "@gltf-transform/core": "^4.5.1",

@@ -31,7 +31,7 @@ const isLightmap = /^LM_/;
 
 await doc.transform(
   dedup(),
-  prune(),
+  prune({ keepAttributes: true, keepIndices: true }),   // TEXCOORD_0 feeds the ink shader, not a material slot
   weld(),
   ktx2({ ...common, pattern: isLightmap, isUASTC: true, needSupercompression: true,
          uastcLDRQualityLevel: 2 }),

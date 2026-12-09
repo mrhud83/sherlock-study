@@ -1,0 +1,49 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256"><rect width="256" height="256" fill="#fff"/><g transform="translate(64,64) scale(1.05)"><g>
+    <path d="M0,-34 C8,-22 9,-8 0,6 Z" fill="#000"/>
+    <path d="M2,0 C10,-16 26,-20 30,-6 C32,4 22,8 18,2 C24,0 22,-8 16,-6 C10,-4 6,2 2,6 Z" fill="#000"/>
+    <rect x="0" y="6" width="12" height="5" fill="#000"/>
+    <path d="M0,11 C6,18 6,26 0,32 Z" fill="#000"/><g transform="scale(-1,1)">
+    <path d="M0,-34 C8,-22 9,-8 0,6 Z" fill="#000"/>
+    <path d="M2,0 C10,-16 26,-20 30,-6 C32,4 22,8 18,2 C24,0 22,-8 16,-6 C10,-4 6,2 2,6 Z" fill="#000"/>
+    <rect x="0" y="6" width="12" height="5" fill="#000"/>
+    <path d="M0,11 C6,18 6,26 0,32 Z" fill="#000"/></g></g></g><g transform="translate(192,192) scale(1.05)"><g>
+    <path d="M0,-34 C8,-22 9,-8 0,6 Z" fill="#000"/>
+    <path d="M2,0 C10,-16 26,-20 30,-6 C32,4 22,8 18,2 C24,0 22,-8 16,-6 C10,-4 6,2 2,6 Z" fill="#000"/>
+    <rect x="0" y="6" width="12" height="5" fill="#000"/>
+    <path d="M0,11 C6,18 6,26 0,32 Z" fill="#000"/><g transform="scale(-1,1)">
+    <path d="M0,-34 C8,-22 9,-8 0,6 Z" fill="#000"/>
+    <path d="M2,0 C10,-16 26,-20 30,-6 C32,4 22,8 18,2 C24,0 22,-8 16,-6 C10,-4 6,2 2,6 Z" fill="#000"/>
+    <rect x="0" y="6" width="12" height="5" fill="#000"/>
+    <path d="M0,11 C6,18 6,26 0,32 Z" fill="#000"/></g></g></g><g transform="translate(-64,192) scale(1.05)"><g>
+    <path d="M0,-34 C8,-22 9,-8 0,6 Z" fill="#000"/>
+    <path d="M2,0 C10,-16 26,-20 30,-6 C32,4 22,8 18,2 C24,0 22,-8 16,-6 C10,-4 6,2 2,6 Z" fill="#000"/>
+    <rect x="0" y="6" width="12" height="5" fill="#000"/>
+    <path d="M0,11 C6,18 6,26 0,32 Z" fill="#000"/><g transform="scale(-1,1)">
+    <path d="M0,-34 C8,-22 9,-8 0,6 Z" fill="#000"/>
+    <path d="M2,0 C10,-16 26,-20 30,-6 C32,4 22,8 18,2 C24,0 22,-8 16,-6 C10,-4 6,2 2,6 Z" fill="#000"/>
+    <rect x="0" y="6" width="12" height="5" fill="#000"/>
+    <path d="M0,11 C6,18 6,26 0,32 Z" fill="#000"/></g></g></g><g transform="translate(320,64) scale(1.05)"><g>
+    <path d="M0,-34 C8,-22 9,-8 0,6 Z" fill="#000"/>
+    <path d="M2,0 C10,-16 26,-20 30,-6 C32,4 22,8 18,2 C24,0 22,-8 16,-6 C10,-4 6,2 2,6 Z" fill="#000"/>
+    <rect x="0" y="6" width="12" height="5" fill="#000"/>
+    <path d="M0,11 C6,18 6,26 0,32 Z" fill="#000"/><g transform="scale(-1,1)">
+    <path d="M0,-34 C8,-22 9,-8 0,6 Z" fill="#000"/>
+    <path d="M2,0 C10,-16 26,-20 30,-6 C32,4 22,8 18,2 C24,0 22,-8 16,-6 C10,-4 6,2 2,6 Z" fill="#000"/>
+    <rect x="0" y="6" width="12" height="5" fill="#000"/>
+    <path d="M0,11 C6,18 6,26 0,32 Z" fill="#000"/></g></g></g><g transform="translate(64,320) scale(1.05)"><g>
+    <path d="M0,-34 C8,-22 9,-8 0,6 Z" fill="#000"/>
+    <path d="M2,0 C10,-16 26,-20 30,-6 C32,4 22,8 18,2 C24,0 22,-8 16,-6 C10,-4 6,2 2,6 Z" fill="#000"/>
+    <rect x="0" y="6" width="12" height="5" fill="#000"/>
+    <path d="M0,11 C6,18 6,26 0,32 Z" fill="#000"/><g transform="scale(-1,1)">
+    <path d="M0,-34 C8,-22 9,-8 0,6 Z" fill="#000"/>
+    <path d="M2,0 C10,-16 26,-20 30,-6 C32,4 22,8 18,2 C24,0 22,-8 16,-6 C10,-4 6,2 2,6 Z" fill="#000"/>
+    <rect x="0" y="6" width="12" height="5" fill="#000"/>
+    <path d="M0,11 C6,18 6,26 0,32 Z" fill="#000"/></g></g></g><g transform="translate(192,-64) scale(1.05)"><g>
+    <path d="M0,-34 C8,-22 9,-8 0,6 Z" fill="#000"/>
+    <path d="M2,0 C10,-16 26,-20 30,-6 C32,4 22,8 18,2 C24,0 22,-8 16,-6 C10,-4 6,2 2,6 Z" fill="#000"/>
+    <rect x="0" y="6" width="12" height="5" fill="#000"/>
+    <path d="M0,11 C6,18 6,26 0,32 Z" fill="#000"/><g transform="scale(-1,1)">
+    <path d="M0,-34 C8,-22 9,-8 0,6 Z" fill="#000"/>
+    <path d="M2,0 C10,-16 26,-20 30,-6 C32,4 22,8 18,2 C24,0 22,-8 16,-6 C10,-4 6,2 2,6 Z" fill="#000"/>
+    <rect x="0" y="6" width="12" height="5" fill="#000"/>
+    <path d="M0,11 C6,18 6,26 0,32 Z" fill="#000"/></g></g></g></svg>

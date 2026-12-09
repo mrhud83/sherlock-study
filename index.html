@@ -2,31 +2,35 @@
 <html lang="en">
   <head>
     <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content" />
-    <meta name="theme-color" content="#0b0907" />
-    <meta name="description" content="A baked, explorable 3D study in the style of 221B Baker Street." />
-    <title>The Study</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#f2ece0" />
+    <meta name="description" content="An explorable pen-and-ink study, in four plates." />
+    <title>The Detective's Study</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=IM+Fell+English:ital@0;1&family=IM+Fell+English+SC&display=swap" rel="stylesheet" />
   </head>
   <body>
-    <canvas id="view" aria-label="3D view of the study. Drag to look around."></canvas>
-
     <header class="masthead">
-      <p class="kicker">221B</p>
-      <h1>The Study</h1>
+      <h1>The Detective&rsquo;s Study</h1>
+      <p id="plate-no">Plate I</p>
     </header>
 
-    <p id="hint">Drag to look around · pinch to zoom</p>
+    <main class="plate">
+      <div class="frame">
+        <canvas id="view" aria-label="Drawing of the study. Drag to look around."></canvas>
+        <p id="hint">drag to look about</p>
+      </div>
+      <p class="caption"><em id="caption"></em></p>
+    </main>
 
-    <footer class="sheet">
-      <p id="caption" aria-live="polite"></p>
-      <nav id="stations" aria-label="Stations"></nav>
-    </footer>
+    <nav id="stations" aria-label="Plates"></nav>
 
     <div id="loading" role="status">
-      <p>Lighting the lamps…</p>
+      <p>Sharpening the nibs&hellip;</p>
       <div class="bar"><i></i></div>
     </div>
-    <noscript>This viewer needs JavaScript and WebGPU or WebGL2.</noscript>
+    <noscript>This drawing needs JavaScript and WebGPU or WebGL2.</noscript>
     <script type="module" src="/src/main.js"></script>
   </body>
 </html>
