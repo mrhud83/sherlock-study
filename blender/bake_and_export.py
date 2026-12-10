@@ -17,7 +17,7 @@ The web renders everything as pen and ink, so the bake carries *light*, not colo
     unbaked paper "Exterior" outside the window;
   * normals are exported because the web outline pass needs them.
 """
-import bpy, bmesh, json, math, os, sys, time
+import bpy, bmesh, json, math, os, random, sys, time
 import numpy as np
 from mathutils import Vector
 
@@ -37,6 +37,7 @@ MARGIN_PX = 16
 DECALS = {8, 9, 10, 11, 12, 15, 17}  # TREE, BOTANICAL, BOX_FRONT, BOX_TOP, NOTE, ATLAS, LETTER
 PAT_ATLAS = 15
 PAT_FLAME = 6
+PAT_BOOK = 5
 ART = json.load(open(os.path.join(ROOT, "art", "atlas.json")))
 PATTERN_DIV = 32.0
 
@@ -152,13 +153,35 @@ def write_ink(o):
         me.color_attributes.remove(me.color_attributes["Ink"])
     col = me.color_attributes.new("Ink", "FLOAT_COLOR", "CORNER")
     mats = [s.material for s in o.material_slots]
+    # books: every volume (a connected island) gets its own number in the third channel, so the
+    # viewer can bind, band and hatch each one differently; their faces map 0..1 for the bands
+    book_var = {}
+    if any(m and int(m.get("ink_pattern", 0)) == PAT_BOOK for m in mats):
+        parent = list(range(len(me.vertices)))
+        def find(i):
+            while parent[i] != i:
+                parent[i] = parent[parent[i]]; i = parent[i]
+            return i
+        for p in me.polygons:
+            vs = list(p.vertices)
+            for v in vs[1:]:
+                ra, rb = find(vs[0]), find(v)
+                if ra != rb: parent[rb] = ra
+        rng = random.Random(o.name)
+        seen = {}
+        for p in me.polygons:
+            r_ = find(p.vertices[0])
+            if r_ not in seen: seen[r_] = rng.random()
+            book_var[p.index] = seen[r_]
     for p in me.polygons:
         m = mats[p.material_index] if p.material_index < len(mats) else None
         albedo = float(m.get("ink_albedo", 0.8)) if m else 0.8
         pat = int(m.get("ink_pattern", 0)) if m else 0
         emit = 1.0 if (m and float(m.get("ink_emit", 0)) > 0) else 0.0
         n = p.normal
-        decal = pat in DECALS
+        decal = pat in DECALS or pat == PAT_BOOK
+        if pat == PAT_BOOK:
+            emit = book_var.get(p.index, 0.5)
         raw = [face_uv(me.vertices[me.loops[li].vertex_index].co, n, False, None) for li in p.loop_indices]
         bounds = ((min(r[0] for r in raw), min(r[1] for r in raw)), (max(r[0] for r in raw), max(r[1] for r in raw)))
         if pat == PAT_ATLAS and not cell:
@@ -216,9 +239,19 @@ def never_seen_street(f):
     if c.x < W + 0.3 and c.y < S:          # the mews
         return n.y < -0.5 or (n.x > 0.5 and c.x > W)
     return n.x > 0.5
+def never_seen_hall(f):
+    # the hall and the dining room are walked through and looked round, so only the outsides of
+    # their own walls (and the undersides of their floors) are never seen
+    c, n = f.calc_center_median(), f.normal
+    if n.z < -0.5 and c.z < 0.006:
+        return True
+    if c.x > -4.75:                                           # the hall: x -4.6..-0.15, y -0.35..1.45
+        return (n.y < -0.5 and c.y < -0.35 - EPS) or (n.y > 0.5 and c.y > 1.45 + EPS) or (n.z > 0.5 and c.z > 3.6 + EPS)
+    return ((n.x < -0.5 and c.x < -9.4 - EPS) or (n.y < -0.5 and c.y < -2.2 - EPS) or
+            (n.y > 0.5 and c.y > 3.3 + EPS) or (n.z > 0.5 and c.z > 4.4 + EPS))
 for name, o in joined.items():
     bm = bmesh.new(); bm.from_mesh(o.data)
-    test = never_seen_street if name == "Street" else never_seen
+    test = never_seen_street if name == "Street" else never_seen_hall if name == "Hall" else never_seen
     dead = [f for f in bm.faces if test(f)]
     bmesh.ops.delete(bm, geom=dead, context="FACES")
     bm.to_mesh(o.data); bm.free()

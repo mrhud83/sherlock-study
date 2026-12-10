@@ -223,18 +223,38 @@ def bookcase(tag, x0, x1, top=4.25, titles=None):
                     add_book(bm, mats, (x + random.uniform(-0.01, 0.01), y1 - 0.29, zz), (x + sw, y1 - 0.04, zz + hh))
                     zz += hh
                 x += sw + 0.02; continue
-            w = random.uniform(0.025, 0.055); h = random.uniform(0.24, 0.37); d = random.uniform(0.2, 0.28)
-            if x + w > x1 - 0.06: break
-            add_book(bm, mats, (x, y1 - 0.03 - d, sz + 0.03), (x + w, y1 - 0.03, sz + 0.03 + h))
-            x += w + random.uniform(0, 0.004)
+            if roll < 0.19 and x > x0 + 0.2:     # a gap, and a volume leaning across it on its neighbour
+                w = random.uniform(0.03, 0.05); h = random.uniform(0.24, 0.32); a_ = math.radians(random.uniform(9, 17))
+                span = w * math.cos(a_) + h * math.sin(a_)
+                if x + span + 0.04 > x1 - 0.06: break
+                add_book(bm, mats, (x, y1 - 0.03 - 0.24, sz + 0.03), (x + w, y1 - 0.03, sz + 0.03 + h), lean=a_)
+                x += span + 0.003; continue
+            # mostly octavos, then the odd run of tall folios and squat duodecimos, shelved by size
+            kind = random.random()
+            if kind < 0.12:   w, h = random.uniform(0.05, 0.075), random.uniform(0.36, 0.395)
+            elif kind < 0.3:  w, h = random.uniform(0.018, 0.032), random.uniform(0.17, 0.22)
+            else:             w, h = random.uniform(0.025, 0.055), random.uniform(0.24, 0.33)
+            d = min(0.33, h * 0.72 + random.uniform(-0.02, 0.03))
+            n_run = random.randint(1, 4) if kind < 0.3 else 1
+            for _ in range(n_run):
+                if x + w > x1 - 0.06: break
+                add_book(bm, mats, (x, y1 - 0.03 - d, sz + 0.03), (x + w, y1 - 0.03 - random.uniform(0, 0.025), sz + 0.03 + h * random.uniform(0.97, 1.0)))
+                x += w + random.uniform(0, 0.004)
+            if x + 0.02 > x1 - 0.06: break
     bm.to_mesh(me); bm.free()
     o = new_obj(f"{tag}_Books", me, bc, BOOKS)
 
-def add_book(bm, mats, mn, mx):
+def add_book(bm, mats, mn, mx, lean=0.0):
+    """One volume. lean: tipped over to the right by this angle, resting on its bottom-left edge."""
     r = bmesh.ops.create_cube(bm, size=1.0)
-    mi = random.choices(range(len(BOOKS)), weights=[1, 1, 2, 3, 5, 6, 5])[0]
+    mi = random.choices(range(len(BOOKS)), weights=[3, 3, 3, 3, 4, 4, 3])[0]
+    ca, sa = math.cos(lean), math.sin(lean)
     for v in r["verts"]:
-        v.co = Vector((mn[0] + (v.co.x + 0.5) * (mx[0] - mn[0]), mn[1] + (v.co.y + 0.5) * (mx[1] - mn[1]), mn[2] + (v.co.z + 0.5) * (mx[2] - mn[2])))
+        x, y, z = (mn[0] + (v.co.x + 0.5) * (mx[0] - mn[0]), mn[1] + (v.co.y + 0.5) * (mx[1] - mn[1]), mn[2] + (v.co.z + 0.5) * (mx[2] - mn[2]))
+        if lean:
+            dx, dz = x - mn[0], z - mn[2]
+            x, z = mn[0] + dx * ca + dz * sa, mn[2] - dx * sa + dz * ca + (mx[0] - mn[0]) * sa
+        v.co = Vector((x, y, z))
     vs = set(r["verts"])
     for f_ in bm.faces:
         if all(v in vs for v in f_.verts): f_.material_index = mi
@@ -311,7 +331,7 @@ for x0, x1 in ((RX0 - 0.07, RX0), (RX1, RX1 + 0.07)):
 # Thinking chair: a tall black wingback with an arched back, ear-like wings, rolled arms,
 # clawed feet: tall and gothic, its back a pointed arch, tufted deep and crowned with finials.
 ch = C["05_Station_ThinkingChair"]
-CHX, CHY = 0.95, 1.9
+CHX, CHY = 1.0, 3.55         # by the fire, in the corner between the hall door and the bookcase
 chair_parts = []
 chair_parts.append(soft(box("Chair_Seat", (-0.4, -0.36, 0.17), (0.4, 0.42, 0.47), M["leather"], ch, 0.05, 2), 1))
 chair_parts.append(soft(box("Chair_Cushion", (-0.31, -0.42, 0.47), (0.31, 0.3, 0.6), M["leather"], ch, 0.06, 2)))
@@ -394,9 +414,9 @@ for sx in (-1, 1):
                              (0.36 * sx, 0.4, 1.63), M["ebony"], ch, 10))
 chair = empty("ThinkingChair", (CHX, CHY, 0), ch)
 for p in chair_parts: p.parent = chair
-chair.rotation_euler = (0, 0, math.radians(52))     # three-quarter view, turned toward the room
+chair.rotation_euler = (0, 0, math.radians(115))    # turned to the fire
 # spindly tripod side table
-st = empty("SideTable", (1.75, 1.35, 0), ch)
+st = empty("SideTable", (1.75, 3.2, 0), ch)       # at his right hand
 for p in [cyl("SideTable_Top", (0, 0, 0.66), 0.17, 0.02, M["walnut"], ch, 24),
           lathe("SideTable_Column", [(0, 0.16), (0.02, 0.16), (0.03, 0.24), (0.012, 0.3), (0.012, 0.6), (0.022, 0.64), (0, 0.66)], (0, 0, 0), M["walnut"], ch, 12)]:
     p.parent = st
@@ -405,11 +425,14 @@ for k in range(3):
     rod(f"SideTable_Leg_{k}", (0.015 * math.cos(a), 0.015 * math.sin(a), 0.2), (0.21 * math.cos(a), 0.21 * math.sin(a), 0.0),
         0.012, M["walnut"], ch, 0.007).parent = st
 
+# a small reading lamp on it, which lights the near bookcase from the side
+table_lamp("TableLamp_Chair", (1.75, 3.2, 0.68), ch, 28, scale=0.75)
+
 floor_lamp("FloorLamp_Bookcase", (5.85, 4.3, 0), fu, 95)
-# left cabinet with a table lamp
-box("Cabinet_W", (0.0, 3.2, 0), (0.5, 4.2, 1.05), M["walnut"], fu, 0.01)
-box("Cabinet_W_Top", (-0.0, 3.17, 1.05), (0.53, 4.23, 1.09), M["walnut"], fu, 0.01)
-table_lamp("TableLamp_Cabinet", (0.26, 3.7, 1.09), fu, 45)
+# left cabinet with a table lamp, by the hall door
+box("Cabinet_W", (0.0, 1.45, 0), (0.5, 2.45, 1.05), M["walnut"], fu, 0.01)
+box("Cabinet_W_Top", (-0.0, 1.42, 1.05), (0.53, 2.48, 1.09), M["walnut"], fu, 0.01)
+table_lamp("TableLamp_Cabinet", (0.26, 1.95, 1.09), fu, 45)
 
 # Patterned side chair (balloon back) beside the right bookcase
 side_chair("SideChair_Fleur", (4.75, 3.65, 0), 200, fu)
@@ -491,7 +514,9 @@ lathe("BellJar", [(0.0, 0.0), (0.07, 0.0), (0.07, 0.14), (0.06, 0.18), (0.03, 0.
 lathe("BellJar_Base", [(0, 0), (0.085, 0), (0.085, 0.02), (0, 0.02)], (3.85, 1.85, 0.6), M["ebony"], pb, 20)
 # a candle in a glass beside the box, out until one comes to look at the box: then the viewer lights it
 # (its flame is exported unbaked, and its light is drawn live)
-hurricane_candle("BoxLamp", (2.62, 1.34, 0.6), pb, 0)
+lathe("BoxLamp_Stick", [(0, 0), (0.07, 0), (0.072, 0.012), (0.03, 0.03), (0.016, 0.06), (0.014, 0.2), (0.024, 0.22), (0.03, 0.235), (0, 0.235)],
+      (2.72, 1.4, 0.6), M["brass"], pb, 18)
+hurricane_candle("BoxLamp", (2.72, 1.4, 0.835), pb, 0)
 bpy.data.objects.remove(bpy.data.objects["BoxLamp_Light"], do_unlink=True)
 _fl = bpy.data.objects["BoxLamp_Flame"]
 for _c in list(_fl.users_collection):
@@ -562,8 +587,8 @@ for k in range(7):   # reagent bottles: glass, their contents, a stopper and a p
     box(f"Chem_Label_{k}", (0.134, y - 0.02, 1.3), (0.137, y + 0.02, 1.33), M["note"], pr)
 framed("Chart_Chem", "chemplate", pr, "W", -2.02, -0.98, 1.56, 2.36)
 
-# ---- the moor, on the west wall above the cabinet
-framed("Map_Dartmoor", "dartmoor", pr, "W", 3.28, 4.16, 1.8, 2.44)     # over the cabinet
+# ---- the moor, on the west wall above the cabinet, by the hall door
+framed("Map_Dartmoor", "dartmoor", pr, "W", 1.53, 2.41, 1.8, 2.44)     # over the cabinet
 
 # ---- by the door: a coat-stand with the Inverness and the travelling cap, and a stick-stand
 cs = (0.42, S + 0.38)
@@ -682,6 +707,14 @@ for nm, y0_, y1_ in (("S", DY0 - 0.12, DY0), ("N", DY1, DY1 + 0.12)):
 for sy, y_ in ((-1, DY0), (1, DY1)):
     lf = box(f"Hall_DiningDoor_{sy}", (-0.03, min(0, 0.6 * -sy), 0), (0.03, max(0, 0.6 * -sy), 2.6), M["walnut"], hl)
     lf.location = (HX0 - 0.1, y_, 0); lf.rotation_euler = (0, 0, sy * math.radians(-62))
+# the hall side of the study's west wall, round the doorway, with its own architrave
+ew = box("Hall_EastWall", (-0.17, HW0 - 0.15, 0), (-0.15, HW1 + 0.15, HH), M["damask"], hl)
+boolean(ew, prism("cut", arch_outline(HY0, HY1, -0.1, HZS), -0.3, 0.1, M["damask"], hl))
+for nm, a, b in [("L", (-0.205, HY0 - 0.14, 0), (-0.17, HY0, HZS + 0.68)), ("R", (-0.205, HY1, 0), (-0.17, HY1 + 0.14, HZS + 0.68)),
+                 ("T", (-0.22, HY0 - 0.18, HZS + 0.68), (-0.17, HY1 + 0.18, HZS + 0.8))]:
+    box(f"Hall_InnerArchitrave_{nm}", a, b, M["trim"], hl, 0.008)
+for nm, y0_, y1_ in (("S", HW0, HY0 - 0.14), ("N", HY1 + 0.14, HW1)):
+    box(f"Hall_EastSkirting_{nm}", (-0.2, y0_, 0), (-0.17, y1_, 0.16), M["trim"], hl)
 # our own door, open and folded back against the hall's south wall
 dl = box("Hall_StudyDoor", (-1.05, -0.03, 0), (0, 0.03, 2.4), M["walnut"], hl)
 dl.location = (-0.15, HY0 + 0.02, 0); dl.rotation_euler = (0, 0, math.radians(14))
@@ -696,8 +729,15 @@ for i, x in enumerate((-2.5, -1.5)):
         turned_leg(f"Hall_TableLeg_{i}{j}", (x, y, 0), 0.78, M["walnut"], hl)
 hurricane_candle("Hall_Candle", (-1.75, HW1 - 0.18, 0.82), hl, 14)
 lathe("Hall_Salver", [(0, 0), (0.12, 0), (0.13, 0.012), (0, 0.012)], (-2.2, HW1 - 0.2, 0.82), M["brass"], hl, 20)
-box("Hall_Mirror_Frame", (-2.45, HW1 - 0.04, 1.2), (-1.55, HW1, 2.25), M["ebony"], hl, 0.006)
-box("Hall_Mirror_Glass", (-2.38, HW1 - 0.05, 1.27), (-1.62, HW1 - 0.04, 2.18), M["pane"], hl)
+# over it, a great dark painting of a ship lost in a storm, in a deep frame
+PX0, PX1, PZ0 = -2.66, -1.36, 1.2
+PZ1 = PZ0 + (PX1 - PX0) / ATLAS["matilda"]["aspect"]
+box("Hall_Painting_Frame", (PX0 - 0.09, HW1 - 0.06, PZ0 - 0.09), (PX1 + 0.09, HW1, PZ1 + 0.09), M["ebony"], hl, 0.01, 2)
+box("Hall_Painting_Slip", (PX0 - 0.025, HW1 - 0.066, PZ0 - 0.025), (PX1 + 0.025, HW1 - 0.06, PZ1 + 0.025), M["brass"], hl)
+art("Hall_Painting", "matilda", (PX0, HW1 - 0.072, PZ0), (PX1, HW1 - 0.064, PZ1), hl, FACE_S)
+rod("Hall_Painting_Cord", (PX0 + 0.2, HW1 - 0.02, PZ1 + 0.09), ((PX0 + PX1) / 2, HW1 - 0.01, HH - 0.42), 0.004, M["brass"], hl)
+rod("Hall_Painting_Cord2", (PX1 - 0.2, HW1 - 0.02, PZ1 + 0.09), ((PX0 + PX1) / 2, HW1 - 0.01, HH - 0.42), 0.004, M["brass"], hl)
+box("Hall_PictureRail_N", (HX0, HW1 - 0.03, HH - 0.45), (-0.17, HW1, HH - 0.4), M["walnut"], hl)
 for k, (cell, x0_) in enumerate((("rooftops", -3.7), ("gloria", -1.4))):
     box(f"Hall_Print_{k}_Frame", (x0_ - 0.04, HW0, 1.36), (x0_ + 0.76, HW0 + 0.03, 1.98), M["ebony"], hl, 0.004)
     art(f"Hall_Print_{k}", cell, (x0_, HW0 + 0.02, 1.4), (x0_ + 0.72, HW0 + 0.036, 1.94), hl, FACE_N)

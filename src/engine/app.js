@@ -157,13 +157,10 @@ export async function start(room) {
   function updateLamps(now, dt) {
     let best = null;
     for (const l of lamps) {
-      const k = 1 - Math.exp(-dt / (l.want ? 0.35 : 0.5));
+      const k = 1 - Math.exp(-dt / (l.want ? 0.45 : 0.5));
       l.level += (l.want - l.level) * k;
-      // lighting it: a match, a sputter or two, then a steady small flame that still breathes
-      const since = (now - l.t0) / 1000;
-      const sputter = l.want && since < 1.1 ? (Math.sin(since * 31) > 0.2 ? 1 : 0.25) * Math.min(1, since * 2.2) : 1;
-      const breathe = 0.86 + 0.08 * Math.sin(now / 1000 * 7.3) + 0.06 * Math.sin(now / 1000 * 17.9 + 1.3);
-      l.out = l.level * sputter * breathe;
+      // it simply comes up, steady, and goes down again when one leaves
+      l.out = l.level;
       l.flame.visible = l.out > 0.04;
       l.flame.scale.set(1, Math.max(0.05, l.out), 1);
       if (!best || l.out > best.out) best = l;

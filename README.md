@@ -44,8 +44,8 @@ unbaked, with their origin at their feet, so the viewer can move them. `Occluder
 in the bake and are not exported.
 
 **`src/rooms/<room>.js`** describes the room to the engine in `src/engine/`:
-- `stations` (where to stand or sit, what to look at, the caption), `anchors` (the quick places beside the
-  dial) and `start` (where one begins).
+- `stations` (where to stand or sit, what to look at, the caption), `anchors` (the quick places stacked at
+  the right) and `start` (where one begins).
 - `hotspots` (boxes you press), `obstacles` (furniture and wall ends one walks round) and `floor` (the
   rectangles one may walk on, rooms and doorways).
 - `figures` (who walks where, who waits and fidgets, who acts a little scene in a lit window).
@@ -79,7 +79,7 @@ Everything on the walls means something:
   *The Dynamics of an Asteroid*. Unanswered letters are pinned to the mantel by a jack-knife, beside a Persian
   slipper of shag.
 - **Elsewhere on the walls:** the Devil's-foot root (*Radix pedis diaboli*), the dancing men, a map of Dartmoor
-  with the Grimpen Mire (over the cabinet), a plate on coal-tar over the chemistry table, and the *Gloria Scott*
+  with the Grimpen Mire (over the cabinet by the hall door), a plate on coal-tar over the chemistry table, and the *Gloria Scott*
   over the gasogene.
 - **On the shelves:** legible spines of the monographs (tobacco ashes, footprints, tattoos, ears, Lassus, bees),
   the commonplace index, Bradshaw, Whitaker, the Britannica *Abbots – Attica*, and *The Giant Rat of Sumatra*.
@@ -94,8 +94,8 @@ south-west.
   held frames a second: a couple talking, a woman pouring out for an old man, a man pacing upstairs.
 - The lit windows show their light without throwing a glow on the brick round them.
 
-**Through the doorway left of the chair** a long papered hall, with a hall table, a glass and a hat-stand,
-leads to the dining room, where a table is laid for six under a lit candelabrum.
+**Through the doorway in the west wall** a long papered hall, with a hall table under a great dark storm
+painting (the *Matilda Briggs*, lost with all hands) and a hat-stand, leads to the dining room, where a table is laid for six under a lit candelabrum.
 
 **Out of the side window** a yard wall and a cobbled mews lead to the backs of the next street. There are
 sculleries, drainpipes and a lit stair window, a constable on his beat, a cat on a scullery roof, and the moon
@@ -163,20 +163,30 @@ Each material carries `ink_albedo` (paper 1 … ink 0) and `ink_pattern`, a patt
     finely so it behaves the same at any frame rate. A new press mid-walk carries on at the same speed and turn.
 - **Walking freely:** on a touch screen, a small dial at the bottom: press and slide the way you want to go.
   Up is forward, down is back, and either side walks that way and turns you toward it. Backing away levels
-  your gaze. A second finger can look about at the same time. On a desktop, W A S D walk, the arrow keys or Q
-  and E turn, and the mouse looks. While you walk, the quick places slide out beside the dial and slide back a
-  few seconds after you stop.
+  your gaze. A second finger can look about at the same time. The dial turns and steps sideways gently. On a desktop, W A S D
+  walk, the arrow keys or Q and E turn, and the mouse looks. While you walk, the quick places (Chair, Clues,
+  Chemistry, Conclusion) slide out in a right-justified stack at the right and slide back a few seconds after
+  you stop; on a desktop they also come out, and stay, while the mouse is down near them.
 - **Looking around:** drag to look all the way round; let go mid-drag and the view carries on a little and
   slows. Pinch or scroll to zoom. The camera holds still when idle, so the strokes do too.
 - **People:** they move a frame at a time, like stop motion. Walkers pace to and fro and pause to look about;
   waiters shift their weight and turn their heads; the people in the windows act their scenes from keyframes
   (an arm, a lean, a step along, which way they face).
-- **The box:** when you come to look at it, a candle beside it is lit (a match, a sputter, then a steady
-  flame) and lights the box; it goes out when you leave.
-- **The chair:** you sit in it, looking out into the room. It is where the word-association game will be.
+- **The clues (the box):** you stand over the table looking down at the box and the note. A candle on a tall
+  stick beside it comes up, steady, and lights the box and the table from where it stands (its light is drawn
+  live, falling off with distance and turning away from faces that face away); it goes out when you leave.
+- **The chair:** a tall wingback by the fire, with a side table and reading lamp at its right hand. You sit in
+  it facing the fire. It is where the word-association game will be.
 - **The violin** (`src/engine/performance.js`): you begin seated on the settee facing the fire, the violin
   playing (from your first touch or key, as browsers require). Press it later and you sit there again. It plays `public/audio/violin.mp3` if present; otherwise a synthesised
   stand-in (`music.js`). Going anywhere else lays it back.
+- **Firelight:** the fire's baked light on what is near it wavers a little with the flames' own frames
+  (`ink.firePos`, `ink.fireFlicker`).
+- **Books:** each volume carries its own number (the bake gives every connected box one), so each is hatched
+  its own way (along the spine or across, a little askew), has its own leather, and some carry raised bands
+  (gilt on the dark ones) and a label. Light on books is pressed a little harder, so the pools from the reading
+  lamp, the floor lamp and the fire read across the rows. Tall folios, squat duodecimos, flat stacks and the odd
+  volume leaning into a gap break up the rows.
 - **Flames** (the fire, the candle, the lamps, the gas jets): each carries its own base and height in its UVs, so
   the same stop-motion animation works at any size.
 - **Glass** (lamp chimneys, the bell jar, lanterns, the chemistry glassware) is drawn as an engraver draws it, by

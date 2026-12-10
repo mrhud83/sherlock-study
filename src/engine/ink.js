@@ -46,6 +46,8 @@ export const inkParams = {
   view: uniform(0),              // debug: 0 final, 1 value, 2 hatch, 3 patterns, 4 floor
   // one small light drawn live (not baked): a candle lit when one comes to look at something
   lampPos: uniform(new THREE.Vector3(0, -100, 0)), lampPower: uniform(0),
+  // the fire: its baked light on the room nearby wavers a little with the flames (0 = steady)
+  firePos: uniform(new THREE.Vector3(0, -100, 0)), fireFlicker: uniform(0),
 };
 
 // ----------------------------------------------------------------------------- pen strokes
@@ -132,7 +134,14 @@ export function createInkMaterial({ lightmap, lightScale = 1, patterns, decals, 
 
   m.colorNode = Fn(() => {
     // ---- light and tone
-    const light = lightmap ? texture(lightmap, uv(1)).x.mul(lightScale) : float(lightScale);
+    const isBook = is(PAT.BOOK);
+    const bookVar = ink.z;                                    // each volume's own number, 0..1
+    // the fire's light on what is near it wavers with the flames' own stop-motion frames
+    const toFire = inkParams.firePos.sub(positionWorld);
+    const fireNear = float(1).div(dot(toFire, toFire).mul(0.9).add(1.0));
+    const fireWave = sin(step.mul(2.93)).mul(0.5).add(sin(step.mul(1.71).add(1.1)).mul(0.3)).add(sin(step.mul(5.37).add(2.3)).mul(0.2));
+    const fireMod = fireWave.mul(fireNear).mul(inkParams.fireFlicker).mul(ink.w).add(1.0);
+    const light = (lightmap ? texture(lightmap, uv(1)).x.mul(lightScale) : float(lightScale)).mul(fireMod);
     // the live candle: falls off with distance, wraps a little round the form, indoors only
     const toLamp = inkParams.lampPos.sub(positionWorld);
     const lampD2 = dot(toLamp, toLamp);
@@ -144,7 +153,10 @@ export function createInkMaterial({ lightmap, lightScale = 1, patterns, decals, 
     // indoors, the light of lamps and fire at table height fades toward the high ceiling: the upper
     // walls and ceiling sink into hatching (positionWorld.y is height in metres)
     const falloff = mix(float(1), float(1).sub(smoothstep(2.2, 7.0, positionWorld.y).mul(0.45)), ink.w);
-    const value = albedo.mul(shade).mul(falloff).toVar();
+    // books: each its own leather, and the light on them pressed a little harder, so the pools of
+    // lamp- and firelight and the shadow under each shelf read across the rows
+    const bookTone = select(isBook, hash(bookVar.mul(911).add(7)).mul(0.36).add(0.82), float(1));
+    const value = albedo.mul(bookTone).min(1).mul(select(isBook, shade.pow(1.3), shade)).mul(falloff).toVar();
     // the sky dome: drawn by direction, not position — darkest overhead, paler toward the
     // horizon, and a glow of pale paper round the moon
     const isSky = is(PAT.SKY);
@@ -179,7 +191,11 @@ export function createInkMaterial({ lightmap, lightScale = 1, patterns, decals, 
     // primary strokes run along the floorboards on floors and horizontally elsewhere, with a
     // slight per-material tilt so neighbouring surfaces don't line up like a machine drew them
     const tilt = hash(albedo.mul(997).add(pid.mul(31)).add(64)).sub(0.5).mul(0.22);
-    const a0 = select(isY.and(isSky.not()), float(Math.PI / 2), float(0)).add(tilt);
+    // a book's spine is hatched along its length or across it, each a little askew of the next
+    const bookUp = isBook.and(isY.not()).and(bookVar.lessThan(0.55));
+    const bookTilt = hash(bookVar.mul(577).add(3)).sub(0.5).mul(0.3);
+    const a0 = select(bookUp, float(Math.PI / 2).add(bookTilt),
+      select(isY.and(isSky.not()), float(Math.PI / 2), float(0)).add(select(isBook, bookTilt, tilt)));
     const d0 = vec2(cos(a0), sin(a0));
     // as an engraver builds tone: along the form, then across at ~43 degrees, then nearly square to
     // the first (diamonds, never the triangles three 60-degree families make)
@@ -230,7 +246,18 @@ export function createInkMaterial({ lightmap, lightScale = 1, patterns, decals, 
     const brick = max(bed, perp).mul(0.8).mul(select(is(PAT.BRICK), 1.0, 0.0));
     const extra = clamp(pat.add(dec).add(floorInk).add(fringe).add(art).add(brick), 0, 1);
 
-    const coverage = hatch.oneMinus().mul(extra.oneMinus()).oneMinus();
+    // raised bands across the spines (gilt on the dark ones, inked on the pale), and a label on some
+    const spine = isBook.and(isY.not()).and(isX.not());
+    const fv = uv0.y, fvw = max(fwidth(fv), 1e-4);
+    const band = (c, w) => smoothstep(w, w.add(fvw), fv.sub(c).abs()).oneMinus();
+    const banded = bookVar.greaterThan(0.12).and(bookVar.lessThan(0.82));
+    const bands = band(0.07, float(0.012)).add(band(0.115, float(0.008))).add(band(0.885, float(0.008))).add(band(0.93, float(0.012)))
+      .add(select(hash(bookVar.mul(313)).greaterThan(0.45), band(0.76, float(0.04)).mul(0.8), float(0)))
+      .min(1).mul(select(spine.and(banded), 1.0, 0.0));
+    const gilt = albedo.lessThan(0.35);
+
+    const coverage0 = hatch.oneMinus().mul(extra.oneMinus()).oneMinus();
+    const coverage = select(gilt, coverage0.mul(bands.mul(0.85).oneMinus()), max(coverage0, bands.mul(0.75)));
     let col = mix(color(PAPER), color(INK), coverage);
 
     // ---- cel-shaded fire: three flat bands that hop with each stop-motion frame

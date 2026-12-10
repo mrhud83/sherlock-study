@@ -393,6 +393,64 @@ add('sign_lodgings', 260, 120, text(130, 52, 'Apartments', 34, { italic: true })
   add('clockface', W, H, b);
 }
 
+// ------------------------------------------------------------------ the Matilda Briggs (the hall)
+// A great dark painting of a storm: a ship heeled over under a breaking wave, lightning splitting
+// the sky, and a lighthouse on its rock that cannot help her.
+{
+  const W = 560, H = 430, SEA = 250;
+  let b = '';
+  // the sky: dense cross-hatching, paler in a ragged break in the cloud
+  b += hatch(`<rect x="0" y="0" width="${W}" height="${SEA + 20}"/>`, { x1: W, y1: SEA + 20, gap: 3.0, ang: 24, w: 1.35, cross: true });
+  const rift = 'M282,46 C300,30 322,40 336,28 C356,16 376,34 398,24 C420,18 440,36 462,40 C478,46 470,58 452,60 C436,70 414,62 398,72 C380,80 364,66 346,74 C326,82 304,70 290,66 C276,60 274,52 282,46 Z';
+  b += `<path d="${rift}" fill="#fff"/>`;
+  b += hatch(`<path d="${rift}"/>`, { x1: W, y1: 90, gap: 7, ang: 14, w: 0.8, broken: 0.35 });
+  // lightning: a broad white fork from the break down to the sea, outlined in black
+  const bolt = 'M384,64 L396,66 L376,118 L392,120 L356,178 L370,180 L330,252 L338,190 L326,188 L350,132 L336,130 Z';
+  b += `<path d="${bolt}" fill="#fff" stroke="#000" stroke-width="2"/>`;
+  b += `<path d="M352,150 L326,172 L318,196" stroke="#fff" stroke-width="3" fill="none"/>`;
+  // the rock and the lighthouse, its beam a pale wedge reaching for the ship
+  b += `<path d="M560,${SEA - 16} L470,${SEA - 6} L452,${SEA + 30} L560,${SEA + 40} Z" fill="#000"/>`;
+  b += `<path d="M502,${SEA - 100} L270,${SEA - 132} L276,${SEA - 92} Z" fill="#fff" opacity="0.8"/>`;
+  b += `<path d="M500,${SEA - 92} L493,${SEA - 92} L483,${SEA - 8} L522,${SEA - 8} L511,${SEA - 92} Z" fill="#fff" stroke="#000" stroke-width="2.5"/>`;
+  for (const y of [SEA - 70, SEA - 44, SEA - 20]) b += `<path d="M${485 + (SEA - y) * 0.02},${y} L${519 - (SEA - y) * 0.02},${y}" stroke="#000" stroke-width="7"/>`;
+  b += `<rect x="492" y="${SEA - 108}" width="20" height="16" fill="#fff" stroke="#000" stroke-width="2"/>`;
+  b += `<path d="M488,${SEA - 108} L502,${SEA - 122} L516,${SEA - 108} Z" fill="#000"/>`;
+  // the sea: a heavy swell, black and cross-hatched
+  const swell = `M0,${SEA} C60,${SEA - 20} 110,${SEA + 18} 170,${SEA + 4} C240,${SEA - 14} 300,${SEA + 22} 380,${SEA + 6} C440,${SEA - 6} 500,${SEA + 24} 560,${SEA + 14} L560,${H - 40} L0,${H - 40} Z`;
+  b += `<path d="${swell}" fill="#fff" stroke="#000" stroke-width="2.5"/>`;
+  b += hatch(`<path d="${swell}"/>`, { x1: W, y1: H, gap: 3.0, ang: -6, w: 1.4, cross: true });
+  // a great wave rearing up behind the ship, lighter than the sky, white along its curling lip
+  const wave = `M0,${SEA + 60} C20,${SEA - 40} 60,${SEA - 120} 130,${SEA - 150} C180,${SEA - 170} 236,${SEA - 160} 258,${SEA - 128} ` +
+    `C240,${SEA - 140} 214,${SEA - 136} 204,${SEA - 118} C222,${SEA - 120} 236,${SEA - 108} 230,${SEA - 96} ` +
+    `C180,${SEA - 110} 120,${SEA - 70} 92,${SEA + 10} C80,${SEA + 50} 60,${SEA + 80} 0,${SEA + 90} Z`;
+  b += `<path d="${wave}" fill="#fff" stroke="#000" stroke-width="3"/>`;
+  b += hatch(`<path d="${wave}"/>`, { x1: 260, y1: SEA + 90, y0: SEA - 170, gap: 5.5, ang: 62, w: 1.2 });
+  b += `<path d="M130,${SEA - 150} C180,${SEA - 170} 236,${SEA - 160} 258,${SEA - 128} C240,${SEA - 140} 214,${SEA - 136} 204,${SEA - 118} C190,${SEA - 136} 160,${SEA - 142} 130,${SEA - 136} Z" fill="#fff"/>`;
+  for (let i = 0; i < 70; i++) {
+    const t = r(0, 1), x = 120 + t * 150 + r(-10, 30), y = SEA - 150 - Math.sin(t * Math.PI) * 18 + r(-34, 14);
+    b += `<circle cx="${f(x)}" cy="${f(y)}" r="${f(r(0.8, 2.6))}" fill="#fff" stroke="#000" stroke-width="0.6"/>`;
+  }
+  // the ship, in front of the wave, heeled hard over, masts raking, sails torn and streaming
+  b += `<g transform="translate(205,${SEA + 2}) rotate(-22)">
+    <path d="M-90,0 L90,0 L70,30 L-74,30 Z" fill="#000"/>
+    <path d="M-34,0 L-34,-132 M32,0 L32,-114 M74,0 L110,-34" stroke="#000" stroke-width="4.5"/>
+    <path d="M-34,-120 C-8,-112 4,-90 -10,-68 L-34,-70 Z" fill="#fff" stroke="#000" stroke-width="2.2"/>
+    <path d="M-34,-62 C-2,-56 12,-34 -2,-14 L-34,-16 Z" fill="#fff" stroke="#000" stroke-width="2.2"/>
+    <path d="M32,-106 C58,-100 72,-88 94,-96 C78,-82 62,-78 50,-66 L32,-68 Z" fill="#fff" stroke="#000" stroke-width="2.2"/>
+    <path d="M32,-58 C52,-56 60,-44 74,-50 C64,-38 52,-32 46,-20 L32,-22 Z" fill="#fff" stroke="#000" stroke-width="2.2"/>
+    <path d="M-34,-132 L-90,0 M32,-114 L90,0 M-34,-132 L32,-114" stroke="#000" stroke-width="1.1"/>
+  </g>`;
+  // spray across her bows, and flecks of foam on the swell
+  for (let i = 0; i < 40; i++) b += `<circle cx="${f(r(130, 320))}" cy="${f(r(SEA - 30, SEA + 16))}" r="${f(r(0.8, 2.2))}" fill="#fff" stroke="#000" stroke-width="0.5"/>`;
+  for (let i = 0; i < 26; i++) {
+    const x = r(10, 540), y = r(SEA + 24, H - 50);
+    b += `<path d="M${f(x)},${f(y)} c8,-5 16,-5 24,0" stroke="#fff" stroke-width="1.8" fill="none"/>`;
+  }
+  b += `<rect x="0" y="${H - 40}" width="${W}" height="40" fill="#fff"/>`;
+  b += `<path d="M0,${H - 40} L${W},${H - 40}" stroke="#000" stroke-width="2"/>`;
+  b += text(W / 2, H - 13, 'The Matilda Briggs, lost with all hands', 21, { italic: true });
+  add('matilda', W, H, b);
+}
 // ------------------------------------------------------------------ pack
 const names = Object.keys(cells).sort((a, b) => cells[b].h - cells[a].h);
 let x = PAD, y = PAD, rowH = 0;
