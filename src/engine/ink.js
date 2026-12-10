@@ -23,7 +23,7 @@ import {
 export const PAT = {
   PLAIN: 0, DAMASK: 1, FLEUR: 2, RUG: 3, FLOOR: 4, BOOK: 5, FLAME: 6, PAPER: 7,
   TREE: 8, BOTANICAL: 9, BOX_FRONT: 10, BOX_TOP: 11, NOTE: 12, FRINGE: 13, GLOW: 14,
-  ATLAS: 15, BRICK: 16,
+  ATLAS: 15, BRICK: 16, LETTER: 17,
 };
 const linear = (hex) => new THREE.Color(hex);           // sRGB hex -> linear working colour
 export const PAPER = linear('#f2ece0');
@@ -35,7 +35,9 @@ const FPS = 6;                    // stop-motion rate for the fire
 
 export const inkParams = {
   exposure: uniform(1.15),       // baked light -> 0..1 shade
-  strokePx: uniform(3.4),        // target spacing between pen strokes, in render pixels
+  outdoorExposure: uniform(1.0), // extra factor out of doors (below 1 for night)
+  strokePx: uniform(3.0),        // target spacing between pen strokes, in render pixels
+  fogNear: uniform(3.0), fogFar: uniform(70.0), fogMax: uniform(0.78), fogMin: uniform(0.12),
   view: uniform(0),              // debug: 0 final, 1 value, 2 hatch, 3 patterns, 4 floor
 };
 
@@ -61,16 +63,20 @@ function strokes(q, dir, spacing, fp, presence, wFrac, salt) {
   const r1 = h3(k, seg, float(salt + 11));
   const r2 = h3(k, seg, float(salt + 23));
   const r3 = h3(k, seg, float(salt + 37));
-  const bend = sin(t.mul(Math.PI)).mul(r3.sub(0.5)).mul(0.36);
-  const offset = r2.sub(0.5).mul(0.28).add(bend);
+  const bend = sin(t.mul(Math.PI)).mul(r3.sub(0.5)).mul(0.16);   // a slight bow, not a wobble
+  const offset = r2.sub(0.5).mul(0.18).add(bend);
   const distPx = abs(c.sub(k).sub(0.5).sub(offset)).mul(spacing).div(fp);
   const spacingPx = spacing.div(fp);
   const taper = sin(t.mul(Math.PI)).max(0).pow(0.6);
-  const wPx = spacingPx.mul(wFrac).mul(taper.mul(0.5).add(0.5)).mul(r1.mul(0.4).add(0.8)).max(0.45);
+  const wPx = spacingPx.mul(wFrac).mul(taper.mul(0.5).add(0.5)).mul(r1.mul(0.3).add(0.85)).max(0.35);
   const ends = smoothstep(0.0, 0.05, t).mul(smoothstep(0.0, 0.05, t.oneMinus()));
   const drawn = select(r1.lessThan(presence), 1.0, 0.0);
-  const line = smoothstep(wPx.sub(0.6), wPx.add(0.6), distPx).oneMinus();
-  return line.mul(drawn).mul(ends);
+  const line = smoothstep(wPx.sub(0.5), wPx.add(0.5), distPx).oneMinus();
+  // where strokes crowd closer than ~2.5 px on screen (surfaces seen edge-on, like a road), draw
+  // their average tone instead of the strokes themselves: no moire, no wavy interference
+  const crowd = smoothstep(0.24, 0.42, fwidth(c));
+  const avg = wPx.mul(2).div(spacingPx).min(1).mul(presence).mul(0.8);
+  return mix(line.mul(drawn).mul(ends), avg, crowd);
 }
 
 /** A ruled line family (board seams, fringe) `widthPx` wide; fades to flat tone when too dense. */
@@ -87,10 +93,14 @@ function rule(coord, spacing, fp, widthPx) {
 export function fogAmount() {
   const outdoor = attribute('color', 'vec4').w.oneMinus();
   const dist = length(positionWorld.sub(cameraPosition));
-  return outdoor.mul(smoothstep(3.0, 70.0, dist).mul(0.78).add(0.12));
+  return outdoor.mul(smoothstep(inkParams.fogNear, inkParams.fogFar, dist).mul(inkParams.fogMax).add(inkParams.fogMin));
 }
 
-export function createInkMaterial({ lightmap, lightScale = 1, patterns, decals, atlas }) {
+/**
+ * The ink material. `lightmap` is the baked light (or null for unbaked things such as people and the
+ * sky, which take `lightScale` as their light). `letter` is a colour texture drawn as-is on LETTER faces.
+ */
+export function createInkMaterial({ lightmap, lightScale = 1, patterns, decals, atlas, letter }) {
   const m = new THREE.MeshBasicNodeMaterial();
   const ink = attribute('color', 'vec4');
   const albedo = ink.x;
@@ -111,8 +121,10 @@ export function createInkMaterial({ lightmap, lightScale = 1, patterns, decals, 
 
   m.colorNode = Fn(() => {
     // ---- light and tone
-    const light = lightmap ? texture(lightmap, uv(1)).x.mul(lightScale) : float(1);
-    const shade = clamp(light.mul(inkParams.exposure), 0, 1).pow(0.6);
+    const light = lightmap ? texture(lightmap, uv(1)).x.mul(lightScale) : float(lightScale);
+    const outdoor = ink.w.oneMinus();
+    const exposure = inkParams.exposure.mul(mix(float(1), inkParams.outdoorExposure, outdoor));
+    const shade = clamp(light.mul(exposure), 0, 1).pow(0.6);
     const value = albedo.mul(shade).toVar();
     // labelled art (spines, pictures, signs) keeps its own drawing legible: hatch it lightly
     const dark = clamp(float(0.94).sub(value).div(0.86), 0, 1).mul(select(is(PAT.ATLAS), 0.45, 1.0)).toVar();
@@ -144,10 +156,10 @@ export function createInkMaterial({ lightmap, lightScale = 1, patterns, decals, 
     const pres1 = smoothstep(0.03, 0.32, dark), pres2 = smoothstep(0.3, 0.56, dark);
     const pres3 = smoothstep(0.52, 0.76, dark), pres4 = smoothstep(0.72, 0.9, dark);
     const hatchAt = (sp) => {
-      const L1 = strokes(q, d0, sp, fp, pres1, dark.mul(0.12).add(0.16), 1);
-      const L2 = strokes(q, d1, sp.mul(1.07), fp, pres2, float(0.18), 2);
-      const L3 = strokes(q, d2, sp.mul(0.94), fp, pres3, float(0.18), 3);
-      const L4 = strokes(q.add(half.mul(sp.mul(0.5))), d0, sp, fp, pres4, float(0.2), 4);
+      const L1 = strokes(q, d0, sp, fp, pres1, dark.mul(0.1).add(0.12), 1);
+      const L2 = strokes(q, d1, sp.mul(1.07), fp, pres2, float(0.14), 2);
+      const L3 = strokes(q, d2, sp.mul(0.94), fp, pres3, float(0.14), 3);
+      const L4 = strokes(q.add(half.mul(sp.mul(0.5))), d0, sp, fp, pres4, float(0.16), 4);
       return L1.oneMinus().mul(L2.oneMinus()).mul(L3.oneMinus()).mul(L4.oneMinus()).oneMinus();
     };
     const hatch = max(mix(hatchAt(sp0), hatchAt(sp1), fade), smoothstep(0.9, 0.985, dark)).toVar();
@@ -189,6 +201,8 @@ export function createInkMaterial({ lightmap, lightScale = 1, patterns, decals, 
     col = select(is(PAT.PAPER), color(PAPER), col);
     col = select(is(PAT.GLOW), mix(color(PAPER), vec3(1.0, 0.93, 0.78), 0.35), col);
     col = mix(col, color(PAPER), fogAmount());
+    // the letter on the desk: the game's landing page, exactly as the page itself will look
+    if (letter) col = select(is(PAT.LETTER), texture(letter, vec2(uv0.x, uv0.y.oneMinus())).xyz, col);
     const v = inkParams.view;
     const dbg = select(v.equal(1), vec3(value), select(v.equal(2), vec3(hatch),
       select(v.equal(3), vec3(pat.add(dec)), select(v.equal(4), vec3(floorInk), col))));
@@ -224,7 +238,7 @@ export function createInkPipeline(renderer, scene, camera) {
   pipeline.outputNode = Fn(() => {
     const uvc = screenUV;
     // a slow wobble so outlines look drawn, not ruled
-    const wob = vec2(sin(uvc.y.mul(83.0).add(uvc.x.mul(7.0))), sin(uvc.x.mul(71.0).add(uvc.y.mul(5.0)))).mul(0.6);
+    const wob = vec2(sin(uvc.y.mul(83.0).add(uvc.x.mul(7.0))), sin(uvc.x.mul(71.0).add(uvc.y.mul(5.0)))).mul(0.22);
     const px = vec2(1).div(screenSize).mul(lineWidth);
     const at = (o) => uvc.add(o.add(wob).mul(px));
     const invZ = (u) => float(-1).div(perspectiveDepthToViewZ(depthTex.sample(u).x, cameraNear, cameraFar));
@@ -246,13 +260,15 @@ export function createInkPipeline(renderer, scene, camera) {
 
     const edge = max(max(eDepth, eNormal), eIds).mul(idsTex.sample(uvc).z.oneMinus());
     const base = colorTex.sample(uvc).xyz;
-    const inked = mix(base, color(INK), edge.mul(0.95));
+    const inked = mix(base, color(INK), edge.mul(0.9));
 
     // paper: fine grain plus soft mottling
     const pix = uvc.mul(screenSize);
     const grain = hash(floor(pix.x).add(floor(pix.y).mul(1931.0))).sub(0.5).mul(0.04);
     const mott = sin(uvc.x.mul(9.0).add(sin(uvc.y.mul(7.0)))).mul(sin(uvc.y.mul(11.0))).mul(0.012);
-    const final = inked.mul(float(1).add(grain).add(mott));
+    // no paper grain on the letter's page, so it matches the live page laid over it exactly
+    const isLetter = abs(idsTex.sample(uvc).y.sub(PAT.LETTER / 32)).lessThan(0.008);
+    const final = select(isLetter, inked, inked.mul(float(1).add(grain).add(mott)));
     const dbg = select(debug.equal(1), base,
       select(debug.equal(2), vec3(edge.oneMinus()),
         select(debug.equal(3), normalTex.sample(uvc).xyz,

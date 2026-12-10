@@ -8,7 +8,7 @@ Blender, gltf-transform, Vite and three.js (WebGPU with a WebGL2 fallback), and 
 ```
 scripts/build-ink-art.mjs     -> art/*.svg, public/ink/patterns.png, public/ink/decals.png
 scripts/build-atlas.mjs       -> art/atlas/*.svg, art/atlas.json, public/ink/atlas.png  (labelled art)
-blender/build_study_ink.py    -> blender/study_ink.blend                       (the room)
+blender/rooms/study.py        -> blender/study_ink.blend    (the room, built on blender/ink_kit.py)
 blender/bake_and_export.py    -> build/full/study_raw.glb + lightmaps            (Cycles bake, Metal GPU)
 scripts/compress.mjs          -> public/study.glb                                (meshopt + KTX2, fails over 10 MB)
 vite build                    -> dist/                                           (GitHub Pages)
@@ -16,13 +16,49 @@ vite build                    -> dist/                                          
 
 ```bash
 npm install
-npm run assets   # art + scene + bake + compress, about 3 minutes on an M1 Max
+npm run assets   # art + scene + bake + compress, about 6 minutes on an M1 Max
 npm run dev
 ```
 
 CI does not run Blender. It builds from the committed `public/study.glb` and `public/ink/*.png`.
 
-### The room (`blender/build_study_ink.py`)
+## A system for rooms
+
+The study is one room built on a kit meant for more rooms. A new room is two files.
+
+**`blender/rooms/<room>.py`** builds the geometry with `blender/ink_kit.py`:
+- `begin(W, D, H, S, collections)` and `finish(out)`.
+- A shared ink palette `M`, and geometry helpers: `box`, `lathe`, `cyl`, `rod`, `turned_rod`, `sphere`,
+  `prism`, `slab_*`, `arch_outline`, `boolean`, `face_material`, `join`.
+- Labelled art from the atlas: `art`, `framed`.
+- Furniture: `side_chair` (splayed legs that meet the rail, with stretchers), `floor_lamp`, `curtain_x` and
+  `curtain_y`, the `violin` and its `violin_bow`.
+- Outdoors: `Facade` with `window` and `terrace` (fronts or backs, with an optional covered passage), and
+  `gas_lamp`.
+- Gorey people (`person`: gent, lady or constable, in long fur-trimmed coats with striped scarves, pale egg
+  faces and dot eyes) and a `cat`.
+- Lights: `point_light`, `area_light`, `sun_light`, `world_light`.
+
+The bake script groups meshes into lightmap atlases by collection. Objects in `People` are exported whole and
+unbaked, with their origin at their feet, so the viewer can move them. `Occluder_*` boxes only cast shadows
+in the bake and are not exported.
+
+**`src/rooms/<room>.js`** describes the room to the engine in `src/engine/`:
+- `stations` (where to stand, what to look at, the caption) and `plates` (the bottom bar).
+- `hotspots` (boxes you press) and `obstacles` (furniture one walks round, with the height to glance down at).
+- `figures` (who walks where, who waits and fidgets).
+- `portal` (a sheet of paper that is a web page), `intro` (the first glance round) and `ink` (exposure, the
+  night outside, fog).
+
+The engine modules:
+- `app.js`: loading, pressing, looking, the loop.
+- `walk.js`: eye-height walking round obstacles, the head turned the way one goes and glancing down at what
+  one steps round.
+- `figures.js`: stop-motion people, moving a few held frames a second.
+- `portal.js`: the page on the paper and the zoom into it.
+- `ink.js`: the pen-and-ink shader and the outline pass.
+
+### The room (`blender/rooms/study.py`)
 
 The proportions are exaggerated on purpose:
 - a 7 m ceiling;
@@ -45,9 +81,21 @@ Everything on the walls means something:
 - **On the shelves:** legible spines of the monographs (tobacco ashes, footprints, tattoos, ears, Lassus, bees),
   the commonplace index, Bradshaw, Whitaker, the Britannica *Abbots – Attica*, and *The Giant Rat of Sumatra*.
 
-**Outside the east window** is Baker Street, one flight below the floor. Across the road is a terrace of tall brick
-houses with a tobacconist's, lodgings to let and a gas lamp with a watcher under an umbrella; a hansom waits at
-the kerb. It is baked into its own atlas, and the viewer fogs it with distance.
+It is a quarter past four in the morning. The lamps and the fire light the room, and the moon is low in the
+south-west.
+
+**Outside the east window** is Baker Street at night, one flight below the floor.
+- Across the road is a terrace of tall brick houses with a few windows still lit, a tobacconist's, lodgings to
+  let, and a covered passage with a lamp burning at its far end.
+- A man waits under the gas lamp with his umbrella up; a gentleman and a lady walk the far pavement; someone
+  lingers in the passage. A hansom waits with its cabman.
+
+**Out of the side window** a yard wall and a cobbled mews lead to the backs of the next street. There are
+sculleries, drainpipes and a lit stair window, a constable on his beat, a cat on a scullery roof, and the moon
+above.
+
+The outdoors is baked into its own atlas, lit by the moon, the gas lamps and the lit windows. The viewer
+darkens it for night and fogs it a little with distance.
 
 Art with text or pictures lives in one greyscale atlas. Each object names its cell (`o["atlas"]`), and the bake
 maps that face's 0..1 UVs into the cell's rectangle from `art/atlas.json`.
@@ -67,7 +115,7 @@ Each material carries `ink_albedo` (paper 1 … ink 0) and `ink_pattern`, a patt
 - Joins meshes per atlas: five draw calls including the paper sky. Exports normals for the outline pass, plus
   the cameras (with a `vfov_deg` extra) and `STA_*` station empties.
 
-### Viewer (`src/ink.js`, `src/main.js`)
+### Viewer (`src/engine/`, `src/rooms/study.js`)
 
 - **Ink material:** baked light × surface tone sets the hatching density. Hatching is made of
   hand-drawn pen strokes: short, broken dashes that wander, bend and taper. They are laid in world space on each
@@ -78,7 +126,11 @@ Each material carries `ink_albedo` (paper 1 … ink 0) and `ink_pattern`, a patt
 - **Fire:** the only colour. Flat cel-shaded bands, posed in world space, hopping between
   stop-motion frames at 6 fps.
 - **Plate III, the desk:** the camera sits down in the desk chair and looks at the letter (the `GAME_LETTER`
-  empty). The game starts loading as soon as you head for the desk.
+  empty).
+  - The letter is always drawn with the game's real landing page on it, in the page's own colour. It is a
+    capture in `public/ink/game_*.png`, laid out the way the live page will be for this window, so it reads the
+    same from across the room as close to.
+  - The game starts loading as soon as you head for the desk.
   - Once it has loaded, its homepage lies on the letter, mapped there with a CSS homography every frame. It sits
     at window size and in its own colours, so pressing it is one continuous zoom: nothing about the page changes
     except its transform.
@@ -88,13 +140,22 @@ Each material carries `ink_albedo` (paper 1 … ink 0) and `ink_pattern`, a patt
 - **Outline pass:** a `RenderPipeline` pass with MRT (colour, normals, ink ids). It draws lines
   where 1/z has curvature (depth edges and creases), where normals turn, or where tone or pattern
   changes. A paper-grain layer goes on last.
-- **Stations (`src/stations.js`):** eighteen viewpoints, composed for portrait 9:16. The four plates are on the
-  bottom bar; you reach the rest by pressing things. A press is raycast against the scene. The smallest hotspot
-  box that contains the hit point wins, and window openings also catch presses that pass through them.
-- **Moving between stations:** the camera walks a short path found on a visibility graph round the centre table
-  and the wingback, rather than through them. Each station has its own caption.
-- **Looking around:** drag to look all the way round, pinch or scroll to zoom. On first load the camera glances
-  left, then right, and comes back. The camera holds still when idle, so the strokes do too.
+- **Stations (`src/rooms/study.js`):** nineteen viewpoints, composed for portrait 9:16. The four plates are on
+  the bottom bar; you reach the rest by pressing things. A press is raycast against the scene. The smallest
+  hotspot box that contains the hit point wins, and window openings also catch presses that pass through them.
+- **Moving between stations:** you walk there. The route is found on a visibility graph round the centre
+  table, the wingback, the settee and the chemistry table.
+  - The walk is at eye height, with an easy start and stop and a faint step.
+  - The head turns the way you're going, glances down at whatever you're stepping round, and only at the end
+    turns to the thing you came to see.
+  - Each station has its own caption.
+- **Looking around:** drag to look all the way round, pinch or scroll to zoom. On first load the camera looks a
+  little to the left, then a little to the right, and settles. The camera holds still when idle, so the strokes
+  do too.
+- **People:** they move a frame at a time, like stop motion. Walkers pace to and fro and pause to look about;
+  waiters shift their weight and turn their heads.
+- **Lines:** outlines are a little under a CSS pixel wide. Hatching that would crowd closer than about two and a
+  half pixels on screen (a road seen edge-on, say) is drawn as its average tone, so there is no moiré.
 - **Keys and links:** keys 1-4 and the arrow keys switch plates. Every station deep-links by slug (`#mantel`,
   `#window`, `#monographs`…). `?webgl` forces the WebGL2 backend.
 - Debug: `__study.ink.debug.value` (1 colour, 2 edges, 3 normals, 4 ids) and

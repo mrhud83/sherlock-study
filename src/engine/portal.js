@@ -1,16 +1,18 @@
-// The letter on the desk, and the way into Dead Giveaway.
+// A portal: a sheet of paper in the room that is, in fact, a web page — here, the letter on the
+// desk that is the way into Dead Giveaway.
 //
-//  * While the camera heads for the desk, the game starts loading in an iframe sized to the
-//    whole window. Once it has loaded and the camera is seated, its homepage is shown on the
-//    letter itself: the iframe is mapped onto the paper's projected corners every frame with a
-//    CSS perspective (homography) transform.
+//  * The sheet is always drawn with the page's landing screen on it (a capture, laid out exactly as
+//    the live page will be for this window), in the page's own colour, so it reads the same from
+//    across the room as it does close to.
+//  * While the camera heads for it, the page starts loading in an iframe sized to the whole window.
+//    Seated in front of it, the live page replaces the capture: the iframe is mapped onto the
+//    paper's projected corners every frame with a CSS perspective (homography) transform.
 //  * Pressing the letter brings the camera down onto it until the page fills the window. Nothing
 //    about the page changes on the way (same size, same colours, same text); it only grows. At
 //    the end the transform is simply dropped and the game has the window.
 //  * "Back to the study" plays the same move in reverse, and the game keeps its state.
 import * as THREE from 'three/webgpu';
 
-export const GAME_URL = new URLSearchParams(location.search).get('game') || 'https://mrhud83.github.io/dead-giveaway/';
 const MAX_WAIT_MS = 10000;
 
 // ---- CSS homography: map the rectangle (0,0)-(w,h) onto four screen points
@@ -39,24 +41,55 @@ const smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
 /**
- * @param ctx {camera, canvas, view, look, letter: Object3D, onSleep(), onWake(), onExit()}
+ * @param ctx {camera, canvas, view, look, anchor: Object3D (centre of the sheet, userData.size = [long, wide]),
+ *             url, title, back, pageColor, previews: [{img: HTMLImageElement, aspect}],
+ *             seat(), onBusy(), onSleep(), onWake(), onExit()}
  *   view/look are the app's camera state; while diving the app renders view.fov as the raw
  *   vertical fov (view.raw = true) and leaves the camera to this module.
+ *   The sheet's long side points away from the reader (+x in three.js here).
  */
-export function createDive(ctx) {
-  const { camera, canvas, view, look, letter } = ctx;
+export function createPortal(ctx) {
+  const { camera, canvas, view, look, anchor: letter } = ctx;
+  const URL_ = new URLSearchParams(location.search).get('game') || ctx.url;
   const L = letter.getWorldPosition(new THREE.Vector3());          // three.js: +x away from the chair, +y up
   const [PAGE_LEN, PAGE_W] = letter.userData.size ?? [0.297, 0.21];
 
   const layer = document.createElement('div');
   layer.id = 'dive';
   layer.innerHTML = `
-    <div class="page"><iframe title="Dead Giveaway" loading="eager" allow="autoplay; fullscreen; gamepad"></iframe></div>
-    <button type="button" class="leave">&larr; Back to the study</button>`;
+    <div class="page"><iframe loading="eager" allow="autoplay; fullscreen; gamepad"></iframe></div>
+    <button type="button" class="leave"></button>`;
   document.body.append(layer);
   const page = layer.querySelector('.page');
   const frame = layer.querySelector('iframe');
   const leave = layer.querySelector('.leave');
+  frame.title = ctx.title ?? 'page';
+  leave.innerHTML = `&larr; ${ctx.back ?? 'Back'}`;
+  page.style.background = frame.style.background = ctx.pageColor;
+
+  // ---- the sheet as drawn in the scene: page colour, with the landing screen where the live page goes
+  const sheet = document.createElement('canvas');
+  sheet.width = 1024; sheet.height = Math.round(1024 * PAGE_LEN / PAGE_W);
+  const texture = new THREE.CanvasTexture(sheet);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.anisotropy = 8;
+  function drawSheet() {
+    const g = sheet.getContext('2d');
+    g.fillStyle = ctx.pageColor;
+    g.fillRect(0, 0, sheet.width, sheet.height);
+    const aspect = window.innerWidth / window.innerHeight;
+    const pv = (ctx.previews ?? []).reduce((best, p) => (!best || Math.abs(Math.log(p.aspect / aspect)) < Math.abs(Math.log(best.aspect / aspect)) ? p : best), null);
+    if (pv && region) {
+      const rw = (region.w / PAGE_W) * sheet.width, rh = (region.h / PAGE_LEN) * sheet.height;
+      // the capture is laid out for its own window; scale it to the region's height, centred
+      const iw = rh * pv.aspect;
+      g.save();
+      g.beginPath(); g.rect((sheet.width - rw) / 2, (sheet.height - rh) / 2, rw, rh); g.clip();
+      g.drawImage(pv.img, (sheet.width - iw) / 2, (sheet.height - rh) / 2, iw, rh);
+      g.restore();
+    }
+    texture.needsUpdate = true;
+  }
 
   let loaded = null, isLoaded = false;
   let shown = false;        // the homepage is on the letter
@@ -69,7 +102,7 @@ export function createDive(ctx) {
     loaded = new Promise((resolve) => {
       frame.addEventListener('load', () => { isLoaded = true; layer.classList.add('ready'); resolve(); }, { once: true });
     });
-    frame.src = GAME_URL;
+    frame.src = URL_;
     return loaded;
   }
 
@@ -88,6 +121,7 @@ export function createDive(ctx) {
     };
   }
   fitRegion();
+  drawSheet();
 
   // Camera straight above the region, framing it inside the canvas.
   function finalPose() {
@@ -194,10 +228,10 @@ export function createDive(ctx) {
   }
 
   leave.addEventListener('click', exit);
-  window.addEventListener('resize', () => { sizePage(); if (state === 'idle') fitRegion(); });
+  window.addEventListener('resize', () => { sizePage(); if (state === 'idle') { fitRegion(); drawSheet(); } });
 
   return {
-    preload, arrive, depart, enter, update,
+    preload, arrive, depart, enter, update, texture,
     get busy() { return state !== 'idle'; },
     get ready() { return isLoaded; },
   };

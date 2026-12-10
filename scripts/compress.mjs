@@ -29,6 +29,15 @@ const imageDecoder = async (buf) => {
 const common = { imageDecoder, generateMipmap: true, isSetKTX2SRGBTransferFunc: true };
 const isLightmap = /^LM_/;
 
+// Lightmaps that can be smaller than they were baked (the street is seen from afar, in fog).
+const DOWNSCALE = { LM_Street: 640, LM_FireplaceBuiltins: 896 };
+for (const t of doc.getRoot().listTextures()) {
+  const size = DOWNSCALE[t.getName()];
+  if (!size) continue;
+  t.setImage(new Uint8Array(await sharp(Buffer.from(t.getImage())).resize(size, size, { kernel: 'lanczos3' }).png().toBuffer()));
+  console.log(`  ${t.getName()} -> ${size}px`);
+}
+
 await doc.transform(
   dedup(),
   // keep TEXCOORD_0 (it feeds the ink shader, not a material slot) and empty nodes (stations, GAME_LETTER)

@@ -1,282 +1,41 @@
-"""The Detective's Study, ink-drawing edition.
+"""The Detective's Study, as a pen-and-ink drawing. A room built on blender/ink_kit.py.
 
-  "/Applications/Blender 5.app/Contents/MacOS/Blender" -b --python blender/build_study_ink.py -- blender/study_ink.blend
+  "/Applications/Blender 5.app/Contents/MacOS/Blender" -b --python blender/rooms/study.py -- blender/study_ink.blend
 
-Units: meters. +X east (window wall), +Y north (fireplace wall), +Z up.
-Proportions are exaggerated on purpose: a 7 m ceiling, a very tall arched window, spindly
-furniture. Every material carries two custom properties read by the bake/export script:
-  ink_albedo   0..1 paper (1) to ink (0) tone of the surface
-  ink_pattern  pattern id understood by the web ink shader (see PAT below / src/ink.js)
+Units: metres. +X east (Baker Street), +Y north (the fireplace), +Z up. The proportions are
+exaggerated on purpose: a 7 m ceiling, tall arched windows, spindly furniture. It is a quarter past
+four in the morning: the lamps and the fire are lit, and the moon is low in the south-west.
 """
-import bpy, bmesh, json, math, os, random, sys
-from mathutils import Vector, Matrix
+import os, sys, math, random
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+import bpy, bmesh
+from mathutils import Vector
+from ink_kit import *
+import ink_kit as kit
 
-random.seed(1897)
 argv = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
 OUT = argv[0] if argv else "study_ink.blend"
 
-bpy.ops.wm.read_factory_settings(use_empty=True)
-scene = bpy.context.scene
 W, D, H = 6.4, 5.2, 7.0
 S = -2.6                       # the south wall (the door and a second window)
 ZST = -4.4                     # Baker Street, one flight of seventeen steps below the floor
-ATLAS = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "art", "atlas.json")))
-
-PAT = dict(PLAIN=0, DAMASK=1, FLEUR=2, RUG=3, FLOOR=4, BOOK=5, FLAME=6, PAPER=7,
-           TREE=8, BOTANICAL=9, BOX_FRONT=10, BOX_TOP=11, NOTE=12, FRINGE=13, GLOW=14,
-           ATLAS=15, BRICK=16)
-
-# ---------------------------------------------------------------- collections
-def coll(name):
-    c = bpy.data.collections.new(name)
-    scene.collection.children.link(c)
-    return c
-C = {n: coll(n) for n in ["01_Shell", "02_Fireplace", "03_Builtins", "04_Window",
-                          "05_Station_ThinkingChair", "06_Station_Desk", "07_Station_PuzzleBox",
-                          "08_Furniture", "09_Props", "10_Lighting", "11_Cameras", "12_Street",
-                          "13_Exterior"]}
-
-# ---------------------------------------------------------------- materials
-def mat(name, albedo, pattern="PLAIN", emit=0.0, emit_col=(1.0, 0.8, 0.5)):
-    m = bpy.data.materials.new(name)
-    m.use_nodes = True
-    b = m.node_tree.nodes["Principled BSDF"]
-    b.inputs["Base Color"].default_value = (albedo, albedo, albedo, 1)
-    b.inputs["Roughness"].default_value = 0.9
-    if emit:
-        b.inputs["Emission Color"].default_value = (*emit_col, 1)
-        b.inputs["Emission Strength"].default_value = emit
-    m["ink_albedo"] = albedo
-    m["ink_pattern"] = PAT[pattern]
-    m["ink_emit"] = emit
-    m.diffuse_color = (albedo, albedo, albedo, 1)
-    return m
-
-M = dict(
-    plaster=mat("plaster_white", 0.97),
-    damask=mat("wallpaper_damask", 0.93, "DAMASK"),
-    floor=mat("floor_boards", 0.78, "FLOOR"),
-    ceiling=mat("ceiling", 0.95),
-    trim=mat("trim_white", 0.9),
-    marble=mat("mantel_marble", 0.93),
-    soot=mat("firebox_soot", 0.03),
-    iron=mat("grate_iron", 0.08),
-    log=mat("logs", 0.55),
-    flame=mat("flame", 1.0, "FLAME", emit=6.0, emit_col=(1.0, 0.62, 0.25)),
-    case=mat("bookcase_wood", 0.42),
-    case_back=mat("bookcase_back", 0.3),
-    ebony=mat("ebony", 0.07),
-    walnut=mat("walnut", 0.32),
-    leather=mat("leather_black", 0.2),
-    wool=mat("throw_wool", 0.92),
-    fringe=mat("throw_fringe", 0.9, "FRINGE"),
-    fleur=mat("upholstery_fleur", 0.94, "FLEUR"),
-    rug=mat("rug_sprig", 0.94, "RUG"),
-    rug_border=mat("rug_border", 0.6),
-    curtain=mat("curtain_velvet", 0.22),
-    frame=mat("window_frame", 0.35),
-    sky=mat("sky_paper", 1.0, "PAPER"),
-    shade=mat("lampshade", 0.96, "GLOW", emit=1.5, emit_col=(1.0, 0.85, 0.6)),
-    brass=mat("brass", 0.5),
-    paper=mat("paper", 0.97),
-    note=mat("note", 1.0, "NOTE"),
-    tree=mat("picture_tree", 1.0, "TREE"),
-    botanical=mat("picture_botanical", 1.0, "BOTANICAL"),
-    box_front=mat("puzzlebox_front", 1.0, "BOX_FRONT"),
-    box_top=mat("puzzlebox_top", 1.0, "BOX_TOP"),
-    box=mat("puzzlebox_ebony", 0.05),
-    china=mat("china", 0.97),
-    bone=mat("bone", 0.9),
-    urn=mat("urn_black", 0.18),
-    glass=mat("bell_jar", 0.98),
-    art=mat("atlas_art", 0.95, "ATLAS"),
-    art_plaster=mat("atlas_plaster", 0.97, "ATLAS"),   # drawn straight onto the plaster
-    deal=mat("deal_table", 0.74),
-    brick=mat("brick", 0.6, "BRICK"),
-    stucco=mat("stucco", 0.9),
-    stone=mat("pavement", 0.86),
-    road=mat("road", 0.7),
-    pane=mat("window_dark", 0.06),
-    sash=mat("sash_white", 0.95),
-    slate=mat("roof_slate", 0.4),
-    figure=mat("figure_black", 0.1),
-    horse=mat("horse", 0.16),
-    sky_far=mat("sky_far", 0.84),
-    lamp_glass=mat("lamp_glass", 0.96, "GLOW"),
+begin(W, D, H, S, collections=["01_Shell", "02_Fireplace", "03_Builtins", "04_Window",
+                               "05_Station_ThinkingChair", "06_Station_Desk", "07_Station_PuzzleBox",
+                               "08_Furniture", "09_Props", "12_Street", "13_Exterior"])
+scene = kit.scene
+M.update(
+    log=mat("logs", 0.55), flame=mat("flame", 1.0, "FLAME", emit=6.0, emit_col=(1.0, 0.62, 0.25)),
+    case=mat("bookcase_wood", 0.42), case_back=mat("bookcase_back", 0.3), wool=mat("throw_wool", 0.92),
+    fringe=mat("throw_fringe", 0.9, "FRINGE"), rug=mat("rug_sprig", 0.94, "RUG"), rug_border=mat("rug_border", 0.6),
+    box_front=mat("puzzlebox_front", 1.0, "BOX_FRONT"), box_top=mat("puzzlebox_top", 1.0, "BOX_TOP"),
+    box=mat("puzzlebox_ebony", 0.05), urn=mat("urn_black", 0.18), deal=mat("deal_table", 0.74),
+    figure=M["coat"], letter=mat("letter_page", 1.0, "LETTER"),
+    candle=mat("candle_flame", 1.0, "GLOW", emit=3.0, emit_col=(1.0, 0.75, 0.4)),
 )
 DARK_SPINES = {"spine_ashes", "spine_tattoo", "spine_ears", "spine_index_v", "spine_bees", "spine_whitaker",
                "spine_martyrdom", "spine_catullus", "spine_rat", "spine_petrarch"}
 BOOK_TONES = [0.12, 0.22, 0.4, 0.62, 0.8, 0.9, 0.95]
 BOOKS = [mat(f"book_{i}", t, "BOOK") for i, t in enumerate(BOOK_TONES)]
-
-# ---------------------------------------------------------------- geometry helpers
-def new_obj(name, me, c, m):
-    o = bpy.data.objects.new(name, me)
-    c.objects.link(o)
-    if isinstance(m, (list, tuple)):
-        for mm in m: o.data.materials.append(mm)
-    else:
-        o.data.materials.append(m)
-    return o
-
-def box(name, mn, mx, m, c, bevel=0.0, seg=2):
-    mn, mx = Vector(mn), Vector(mx)
-    me = bpy.data.meshes.new(name)
-    bm = bmesh.new()
-    bmesh.ops.create_cube(bm, size=1.0)
-    for v in bm.verts:
-        v.co = mn + Vector(((v.co.x + 0.5) * (mx.x - mn.x), (v.co.y + 0.5) * (mx.y - mn.y), (v.co.z + 0.5) * (mx.z - mn.z)))
-    bm.to_mesh(me); bm.free()
-    o = new_obj(name, me, c, m)
-    if bevel:
-        b = o.modifiers.new("Bevel", "BEVEL"); b.width = bevel; b.segments = seg; b.limit_method = "ANGLE"
-    return o
-
-def soft(o, levels=2):
-    s = o.modifiers.new("Subsurf", "SUBSURF"); s.levels = levels; s.render_levels = levels
-    return o
-
-def lathe(name, profile, loc, m, c, segs=24, rot=None):
-    """profile: list of (radius, z). Spun around local Z."""
-    me = bpy.data.meshes.new(name)
-    bm = bmesh.new()
-    rings = []
-    for (rad, z) in profile:
-        ring = []
-        for i in range(segs):
-            a = 2 * math.pi * i / segs
-            ring.append(bm.verts.new((rad * math.cos(a), rad * math.sin(a), z)))
-        rings.append(ring)
-    for r0, r1 in zip(rings, rings[1:]):
-        for i in range(segs):
-            j = (i + 1) % segs
-            try: bm.faces.new((r0[i], r0[j], r1[j], r1[i]))
-            except ValueError: pass
-    for ring, rev in ((rings[0], True), (rings[-1], False)):
-        if profile[rings.index(ring)][0] > 1e-4:
-            try: bm.faces.new(list(reversed(ring)) if rev else ring)
-            except ValueError: pass
-    bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=1e-5)
-    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
-    bm.to_mesh(me); bm.free()
-    for p in me.polygons: p.use_smooth = True
-    o = new_obj(name, me, c, m)
-    o.location = loc
-    if rot: o.rotation_euler = rot
-    return o
-
-def cyl(name, loc, r, h, m, c, segs=20, r2=None):
-    return lathe(name, [(0, 0), (r, 0), (r if r2 is None else r2, h), (0, h)], loc, m, c, segs)
-
-def sphere(name, loc, r, m, c, scale=(1, 1, 1)):
-    me = bpy.data.meshes.new(name)
-    bm = bmesh.new()
-    bmesh.ops.create_uvsphere(bm, u_segments=20, v_segments=12, radius=r)
-    bm.to_mesh(me); bm.free()
-    for p in me.polygons: p.use_smooth = True
-    o = new_obj(name, me, c, m)
-    o.location = loc; o.scale = scale
-    return o
-
-def prism(name, outline, x0, x1, m, c):
-    """Extrude a closed (y, z) outline along X from x0 to x1."""
-    me = bpy.data.meshes.new(name)
-    bm = bmesh.new()
-    a = [bm.verts.new((x0, y, z)) for y, z in outline]
-    b = [bm.verts.new((x1, y, z)) for y, z in outline]
-    n = len(outline)
-    bm.faces.new(list(reversed(a))); bm.faces.new(b)
-    for i in range(n):
-        j = (i + 1) % n
-        bm.faces.new((a[i], a[j], b[j], b[i]))
-    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
-    bm.to_mesh(me); bm.free()
-    return new_obj(name, me, c, m)
-
-def slab_xz(name, outline, y0, y1, m, c):
-    """Extrude a closed (x, z) outline along Y."""
-    me = bpy.data.meshes.new(name)
-    bm = bmesh.new()
-    a = [bm.verts.new((x, y0, z)) for x, z in outline]
-    b = [bm.verts.new((x, y1, z)) for x, z in outline]
-    n = len(outline)
-    bm.faces.new(a); bm.faces.new(list(reversed(b)))
-    for i in range(n):
-        j = (i + 1) % n
-        bm.faces.new((a[j], a[i], b[i], b[j]))
-    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
-    bm.to_mesh(me); bm.free()
-    return new_obj(name, me, c, m)
-
-def arch_outline(c0, c1, z0, zs, steps=24):
-    """Round-topped opening from c0..c1 (horizontal), z0 bottom, zs spring line."""
-    r = (c1 - c0) / 2; cm = (c0 + c1) / 2
-    pts = [(c0, z0), (c1, z0)]
-    for i in range(steps + 1):
-        a = math.pi * i / steps
-        pts.append((cm + r * math.cos(a), zs + r * math.sin(a)))
-    return pts
-
-def boolean(target, cutter, op="DIFFERENCE"):
-    mod = target.modifiers.new("Bool", "BOOLEAN")
-    mod.operation = op; mod.object = cutter; mod.solver = "EXACT"
-    bpy.context.view_layer.objects.active = target
-    bpy.ops.object.modifier_apply(modifier=mod.name)
-    bpy.data.objects.remove(cutter, do_unlink=True)
-
-def face_material(o, m, test):
-    """Assign material m to faces whose world-space normal passes test(n)."""
-    if m.name not in [s.material.name for s in o.material_slots if s.material]:
-        o.data.materials.append(m)
-    idx = [s.material.name for s in o.material_slots].index(m.name)
-    for p in o.data.polygons:
-        if test(p.normal):
-            p.material_index = idx
-
-def turn(o, euler):
-    """Rotate an absolute-coordinate mesh about its own centre."""
-    me = o.data
-    c = sum((v.co for v in me.vertices), Vector()) / len(me.vertices)
-    for v in me.vertices:
-        v.co -= c
-    o.location = c
-    o.rotation_euler = euler
-    return o
-
-def art(name, cell, mn, mx, c, face, frame=None, rot=0, art_mat=None):
-    """A box whose `face` (test on its normal) carries the atlas cell `cell`."""
-    o = box(name, mn, mx, frame or M["ebony"], c)
-    o["atlas"] = cell
-    o["atlas_rot"] = rot
-    face_material(o, art_mat or M["art"], face)
-    return o
-
-FACE_S = lambda n: n.y < -0.9      # faces looking south (on the north wall)
-FACE_N = lambda n: n.y > 0.9       # on the south wall
-FACE_E = lambda n: n.x > 0.9       # on the west wall
-FACE_W = lambda n: n.x < -0.9      # on the east wall, or across the street
-FACE_UP = lambda n: n.z > 0.9
-
-def framed(name, cell, c, wall, a0, a1, z0, z1, border=0.045, depth=0.035):
-    """A picture on a wall: wall is 'N', 'S', 'W' or 'E'; a0..a1 run along the wall."""
-    b = border
-    if wall == "N":
-        box(f"{name}_Frame", (a0 - b, D - depth, z0 - b), (a1 + b, D, z1 + b), M["ebony"], c, 0.004)
-        return art(f"{name}_Canvas", cell, (a0, D - depth - 0.006, z0), (a1, D - depth + 0.01, z1), c, FACE_S)
-    if wall == "S":
-        box(f"{name}_Frame", (a0 - b, S, z0 - b), (a1 + b, S + depth, z1 + b), M["ebony"], c, 0.004)
-        return art(f"{name}_Canvas", cell, (a0, S + depth - 0.01, z0), (a1, S + depth + 0.006, z1), c, FACE_N)
-    if wall == "W":
-        box(f"{name}_Frame", (0, a0 - b, z0 - b), (depth, a1 + b, z1 + b), M["ebony"], c, 0.004)
-        return art(f"{name}_Canvas", cell, (depth - 0.01, a0, z0), (depth + 0.006, a1, z1), c, FACE_E)
-    box(f"{name}_Frame", (W - depth, a0 - b, z0 - b), (W, a1 + b, z1 + b), M["ebony"], c, 0.004)
-    return art(f"{name}_Canvas", cell, (W - depth - 0.006, a0, z0), (W - depth + 0.01, a1, z1), c, FACE_W)
-
-def empty(name, loc, c):
-    e = bpy.data.objects.new(name, None)
-    e.location = loc
-    c.objects.link(e)
-    return e
 
 # ================================================================= SHELL
 sh = C["01_Shell"]
@@ -356,7 +115,7 @@ def flame(name, x, y, z, h, w, lean, m, c):
 
 for i, (x, h, w, lean) in enumerate([(3.02, 0.42, 0.06, 1.0), (3.22, 0.55, 0.075, -0.8), (3.4, 0.36, 0.055, 0.7)]):
     flame(f"Flame_{i}", x, CBY + 0.06 + 0.03 * i, 0.22, h, w, lean, M["flame"], fp)
-fire = bpy.data.lights.new("Fire_Glow", "POINT"); fire.energy = 60; fire.color = (1.0, 0.55, 0.25); fire.shadow_soft_size = 0.25
+fire = bpy.data.lights.new("Fire_Glow", "POINT"); fire.energy = 150; fire.color = (1.0, 0.55, 0.25); fire.shadow_soft_size = 0.25
 fo = bpy.data.objects.new("Fire_Glow", fire); fo.location = (3.2, CBY + 0.05, 0.4); C["10_Lighting"].objects.link(fo)
 
 # Mantel: the Falls at Reichenbach leaning on the breast; beneath it, the skull resting on the
@@ -485,66 +244,20 @@ for z in (1.75, 2.85, 3.95, WZS):
     box(f"Window_Transom_{z}", (W + 0.04, WY0, z - 0.02), (W + 0.08, WY1, z + 0.02), M["frame"], wn)
 box("Window_Sill", (W - 0.12, WY0 - 0.08, WZ0 - 0.05), (W + 0.05, WY1 + 0.08, WZ0), M["trim"], wn)
 
-def curtain(name, y0, y1, ztop, x, m, c, folds=7, amp=0.06):
-    nu, nv = 48, 30
-    me = bpy.data.meshes.new(name); bm = bmesh.new()
-    grid = []
-    for j in range(nv + 1):
-        z = ztop * j / nv
-        row = []
-        for i in range(nu + 1):
-            u = i / nu
-            y = y0 + (y1 - y0) * u
-            gather = 0.75 + 0.25 * (j / nv)          # gathered toward the floor
-            yy = y0 + (y - y0) * gather + (1 - gather) * 0.1
-            dx = amp * math.sin(u * folds * 2 * math.pi + j * 0.02)
-            row.append(bm.verts.new((x - abs(dx) - 0.02, yy, z)))
-        grid.append(row)
-    for j in range(nv):
-        for i in range(nu):
-            bm.faces.new((grid[j][i], grid[j][i + 1], grid[j + 1][i + 1], grid[j + 1][i]))
-    bm.to_mesh(me); bm.free()
-    for p in me.polygons: p.use_smooth = True
-    o = new_obj(name, me, c, m)
-    s = o.modifiers.new("Solid", "SOLIDIFY"); s.thickness = 0.03
-    return o
-curtain("Curtain_N", WY1 - 0.15, WY1 + 0.75, WZS + 0.95, W - 0.03, M["curtain"], wn)
-curtain("Curtain_S", WY0 - 0.35, WY0 + 0.05, WZS + 0.95, W - 0.03, M["curtain"], wn, folds=3, amp=0.05)
+curtain_x("Curtain_N", WY1 - 0.15, WY1 + 0.75, WZS + 0.95, W - 0.03, M["curtain"], wn)
+curtain_x("Curtain_S", WY0 - 0.35, WY0 + 0.05, WZS + 0.95, W - 0.03, M["curtain"], wn, folds=3, amp=0.05)
 box("Curtain_Rod", (W - 0.14, WY0 - 0.5, WZS + 0.95), (W - 0.1, WY1 + 0.9, WZS + 0.99), M["ebony"], wn)
 
 # ---- the south window (looking over the roofs) and its curtains
 sf = slab_xz("WindowS_Frame", arch_outline(SX0, SX1, SZ0, SZS), S - 0.1, S - 0.02, M["frame"], wn)
 boolean(sf, slab_xz("cut", arch_outline(SX0 + 0.07, SX1 - 0.07, SZ0 + 0.07, SZS), S - 0.2, S + 0.05, M["frame"], wn))
 box("WindowS_Mullion", ((SX0 + SX1) / 2 - 0.02, S - 0.08, SZ0), ((SX0 + SX1) / 2 + 0.02, S - 0.04, SZS + 0.6), M["frame"], wn)
-for z in (1.9, 3.1, SZS):
+for z in (2.6, 3.6, SZS):     # high enough to look out beneath
     box(f"WindowS_Transom_{z}", (SX0, S - 0.08, z - 0.02), (SX1, S - 0.04, z + 0.02), M["frame"], wn)
 box("WindowS_Sill", (SX0 - 0.08, S - 0.05, SZ0 - 0.05), (SX1 + 0.08, S + 0.12, SZ0), M["trim"], wn)
 
-def curtain_s(name, x0, x1, ztop, y, m, c, folds=5, amp=0.05):
-    """As curtain(), but hung along X on the south wall, falling into the room (+y)."""
-    nu, nv = 40, 26
-    me = bpy.data.meshes.new(name); bm = bmesh.new()
-    grid = []
-    for j in range(nv + 1):
-        z = ztop * j / nv
-        row = []
-        for i in range(nu + 1):
-            u = i / nu
-            gather = 0.75 + 0.25 * (j / nv)
-            xx = x0 + (x1 - x0) * u * gather + (1 - gather) * 0.08
-            dy = amp * math.sin(u * folds * 2 * math.pi + j * 0.03)
-            row.append(bm.verts.new((xx, y + abs(dy) + 0.02, z)))
-        grid.append(row)
-    for j in range(nv):
-        for i in range(nu):
-            bm.faces.new((grid[j][i], grid[j + 1][i], grid[j + 1][i + 1], grid[j][i + 1]))
-    bm.to_mesh(me); bm.free()
-    for p_ in me.polygons: p_.use_smooth = True
-    o = new_obj(name, me, c, m)
-    sm = o.modifiers.new("Solid", "SOLIDIFY"); sm.thickness = 0.03
-    return o
-curtain_s("CurtainS_W", SX0 - 0.55, SX0 + 0.08, SZS + 0.9, S + 0.03, M["curtain"], wn)
-curtain_s("CurtainS_E", SX1 - 0.08, SX1 + 0.5, SZS + 0.9, S + 0.03, M["curtain"], wn, folds=4)
+curtain_y("CurtainS_W", SX0 - 0.55, SX0 + 0.08, SZS + 0.9, S + 0.03, M["curtain"], wn)
+curtain_y("CurtainS_E", SX1 - 0.08, SX1 + 0.5, SZS + 0.9, S + 0.03, M["curtain"], wn, folds=4)
 box("CurtainS_Rod", (SX0 - 0.7, S + 0.1, SZS + 0.9), (SX1 + 0.7, S + 0.14, SZS + 0.94), M["ebony"], wn)
 
 # ---- the door: six panels, a brass knob, an architrave, and a dark landing behind the fanlight
@@ -568,11 +281,6 @@ for nm, a, b in [("L", (DX0 - 0.14, S, 0), (DX0, S + 0.035, DZ + 0.6)), ("R", (D
 
 # ================================================================= FURNITURE
 fu = C["08_Furniture"]
-def turned_leg(name, base, h, m, c, fat=1.0):
-    p = [(0, 0), (0.022, 0), (0.02, 0.04), (0.03, 0.1), (0.017, 0.16), (0.017, h * 0.55),
-         (0.032 * fat, h * 0.66), (0.018, h * 0.78), (0.026, h * 0.9), (0.02, h), (0, h)]
-    return lathe(name, p, base, m, c, 16)
-
 # Rug with border and fringe
 RX0, RX1, RY0, RY1 = 1.0, 5.2, 0.45, 3.35
 box("Rug", (RX0, RY0, 0), (RX1, RY1, 0.012), M["rug"], fu)
@@ -663,46 +371,16 @@ for p in [cyl("SideTable_Top", (0, 0, 0.66), 0.17, 0.02, M["walnut"], ch, 24),
     p.parent = st
 for k in range(3):
     a = k * 2 * math.pi / 3
-    lg = cyl(f"SideTable_Leg_{k}", (0.07 * math.cos(a), 0.07 * math.sin(a), 0.0), 0.009, 0.22, M["walnut"], ch, 8)
-    lg.rotation_euler = (math.sin(a) * -0.75, math.cos(a) * 0.75, 0); lg.parent = st
+    rod(f"SideTable_Leg_{k}", (0.015 * math.cos(a), 0.015 * math.sin(a), 0.2), (0.21 * math.cos(a), 0.21 * math.sin(a), 0.0),
+        0.012, M["walnut"], ch, 0.007).parent = st
 
-def floor_lamp(name, loc, c, power=25, h=1.6, table=False):
-    e = empty(name, loc, c)
-    parts = [cyl(f"{name}_Base", (0, 0, 0), 0.13 if not table else 0.07, 0.03, M["ebony"], c, 20, 0.08 if not table else 0.05),
-             cyl(f"{name}_Pole", (0, 0, 0.03), 0.01, h - 0.25, M["ebony"], c, 8),
-             lathe(f"{name}_Shade", [(0.2 if not table else 0.13, h - 0.27), (0.21 if not table else 0.14, h - 0.26),
-                                     (0.11 if not table else 0.07, h), (0.1 if not table else 0.065, h - 0.01)], (0, 0, 0), M["shade"], c, 24),
-             sphere(f"{name}_Finial", (0, 0, h + 0.03), 0.02, M["ebony"], c)]
-    for p in parts: p.parent = e
-    L = bpy.data.lights.new(f"{name}_Bulb", "POINT"); L.energy = power; L.color = (1.0, 0.8, 0.55); L.shadow_soft_size = 0.06
-    lo = bpy.data.objects.new(f"{name}_Bulb", L); lo.location = (loc[0], loc[1], loc[2] + h - 0.12)
-    C["10_Lighting"].objects.link(lo)
-    return e
-floor_lamp("FloorLamp_Bookcase", (5.85, 4.3, 0), fu, 22)
+floor_lamp("FloorLamp_Bookcase", (5.85, 4.3, 0), fu, 75)
 # left cabinet with a table lamp
 box("Cabinet_W", (0.0, 3.2, 0), (0.5, 4.2, 1.05), M["walnut"], fu, 0.01)
 box("Cabinet_W_Top", (-0.0, 3.17, 1.05), (0.53, 4.23, 1.09), M["walnut"], fu, 0.01)
-floor_lamp("TableLamp_Cabinet", (0.26, 3.7, 1.09), fu, 10, h=0.62, table=True)
+floor_lamp("TableLamp_Cabinet", (0.26, 3.7, 1.09), fu, 38, h=0.62, table=True)
 
 # Patterned side chair (balloon back) beside the right bookcase
-def side_chair(name, loc, rot, c, cushion=M["fleur"]):
-    e = empty(name, loc, c)
-    parts = [soft(box(f"{name}_Seat", (-0.24, -0.24, 0.42), (0.24, 0.22, 0.52), cushion, c, 0.04, 2)),
-             box(f"{name}_Rail", (-0.23, -0.23, 0.36), (0.23, 0.21, 0.42), M["ebony"], c, 0.01)]
-    back = sphere(f"{name}_Back", (0, 0.22, 0.86), 0.24, cushion, c, (0.95, 0.12, 1.25))
-    rim = lathe(f"{name}_BackRim", [(0.23, -0.01), (0.25, -0.01), (0.25, 0.01), (0.23, 0.01)], (0, 0.22, 0.86), M["ebony"], c, 32,
-                rot=(math.pi / 2, 0, 0))
-    rim.scale = (0.98, 1.3, 1.0)
-    parts += [back, rim]
-    for s in (-1, 1):
-        parts.append(box(f"{name}_Post_{s}", (0.21 * s - 0.018, 0.19, 0.42), (0.21 * s + 0.018, 0.23, 0.62), M["ebony"], c))
-    for i, (x, y) in enumerate([(-0.2, -0.2), (0.2, -0.2), (-0.2, 0.19), (0.2, 0.19)]):
-        lg = lathe(f"{name}_Leg_{i}", [(0, 0), (0.02, 0), (0.014, 0.08), (0.016, 0.25), (0.024, 0.36), (0, 0.36)], (x, y, 0), M["ebony"], c, 10)
-        lg.rotation_euler = (0.12 * (1 if y < 0 else -1), 0.1 * (1 if x > 0 else -1), 0)
-        parts.append(lg)
-    for p in parts: p.parent = e
-    e.rotation_euler = (0, 0, math.radians(rot))
-    return e
 side_chair("SideChair_Fleur", (4.75, 3.65, 0), 200, fu)
 
 # Desk by the window
@@ -727,8 +405,13 @@ side_chair("DeskChair", (5.08, 1.45, 0), 90, dk)    # faces the desk
 # The letter on the desk (the way into the game) and papers strewn about the desk and table.
 LETTER = (5.5005, 1.45)          # centre, world x/y; 0.297 long (+x, away from the seat) x 0.21 wide
 gl = box("GameLetter", (LETTER[0] - 0.1485, LETTER[1] - 0.105, 0.8), (LETTER[0] + 0.1485, LETTER[1] + 0.105, 0.8015), M["paper"], dk)
-gl["atlas"] = "letter"; gl["atlas_rot"] = 1          # read from the chair: the top of the page points away (+x)
-face_material(gl, M["art"], FACE_UP)
+gl["atlas_rot"] = 1          # read from the chair: the top of the page points away (+x)
+face_material(gl, M["letter"], FACE_UP)
+# a candle at the desk's far corner
+lathe("Desk_Candlestick", [(0, 0), (0.05, 0), (0.05, 0.012), (0.012, 0.03), (0.01, 0.1), (0.025, 0.11), (0, 0.115)], (5.88, 0.98, 0.8), M["brass"], dk, 14)
+cyl("Desk_Candle", (5.88, 0.98, 0.915), 0.011, 0.12, M["china"], dk, 10)
+lathe("Desk_CandleFlame", [(0, 0), (0.007, 0.006), (0.006, 0.02), (0, 0.036)], (5.88, 0.98, 1.04), M["candle"], dk, 8)
+point_light("Desk_Candle_Light", (5.88, 0.98, 1.07), 9, 0.02, (1.0, 0.72, 0.4))
 empty("GAME_LETTER", (LETTER[0], LETTER[1], 0.8016), dk)["size"] = [0.297, 0.21]
 
 def sheet(name, x, y, z, rot, tilt=0.0):
@@ -799,10 +482,14 @@ for k in range(6):
     cyl(f"Chem_Tube_{k}", (0.19 + k * 0.075, -1.1, 0.86), 0.011, 0.16, M["glass"], pr, 8)
 lathe("Chem_Burner", [(0, 0), (0.04, 0), (0.04, 0.01), (0.012, 0.02), (0.01, 0.14), (0, 0.14)], (0.62, -1.3, 0.84), M["brass"], pr, 12)
 lathe("Chem_Stool", [(0, 0), (0.17, 0), (0.17, 0.035), (0, 0.035)], (1.05, -1.45, 0.72), M["walnut"], fu2, 20)
+stool_feet = []
 for k in range(3):
     a = k * 2 * math.pi / 3
-    lg = cyl(f"Chem_Stool_Leg_{k}", (1.05 + 0.13 * math.cos(a), -1.45 + 0.13 * math.sin(a), 0), 0.012, 0.74, M["walnut"], fu2, 8, 0.012)
-    lg.rotation_euler = (math.sin(a) * 0.12, -math.cos(a) * 0.12, 0)
+    top, foot = (1.05 + 0.12 * math.cos(a), -1.45 + 0.12 * math.sin(a), 0.72), (1.05 + 0.2 * math.cos(a), -1.45 + 0.2 * math.sin(a), 0.0)
+    rod(f"Chem_Stool_Leg_{k}", foot, top, 0.014, M["walnut"], fu2, 0.011)
+    stool_feet.append(Vector(foot) * 0.7 + Vector(top) * 0.3)
+for k in range(3):
+    rod(f"Chem_Stool_Ring_{k}", stool_feet[k], stool_feet[(k + 1) % 3], 0.007, M["walnut"], fu2)
 for k, (x, z, h) in enumerate([(0.08, 1.2, 0.03)]):
     box("Chem_Shelf", (0, -2.3, 1.25), (0.22, -0.8, 1.28), M["walnut"], fu2)
 for k in range(7):
@@ -859,15 +546,8 @@ for sx, x in ((-1, SOX0 + 0.12), (1, SOX1 - 0.12)):
     box(f"Settee_ArmPanel_{sx}", (x - 0.1, S + 0.1, 0.2), (x + 0.1, S + 0.88, 0.62), M["fleur"], fu2, 0.03)
 for i, (x, y) in enumerate([(SOX0 + 0.1, S + 0.12), (SOX1 - 0.1, S + 0.12), (SOX0 + 0.1, S + 0.84), (SOX1 - 0.1, S + 0.84)]):
     lathe(f"Settee_Leg_{i}", [(0, 0), (0.025, 0), (0.035, 0.08), (0.03, 0.2), (0, 0.22)], (x, y, 0), M["ebony"], fu2, 12)
-vx, vy, vz = 4.05, S + 0.55, 0.58
-for k, (dx, rr) in enumerate([(-0.1, 0.105), (0.08, 0.09)]):
-    sphere(f"Violin_Body_{k}", (vx + dx, vy, vz), rr, M["walnut"], pr, (1.0, 1.0, 0.18))
-box("Violin_Neck", (vx + 0.15, vy - 0.018, vz - 0.008), (vx + 0.42, vy + 0.018, vz + 0.016), M["ebony"], pr)
-sphere("Violin_Scroll", (vx + 0.44, vy, vz + 0.01), 0.025, M["walnut"], pr)
-bow = cyl("Violin_Bow", (vx - 0.3, vy + 0.2, vz - 0.01), 0.005, 0.72, M["ebony"], pr, 6)
-bow.rotation_euler = (0, math.radians(90), math.radians(-12))
-for k in range(4):
-    box(f"Violin_String_{k}", (vx - 0.12, vy - 0.009 + k * 0.006, vz + 0.02), (vx + 0.42, vy - 0.008 + k * 0.006, vz + 0.021), M["bone"], pr)
+violin("Violin", (4.1, S + 0.52, 0.575), (math.radians(2), math.radians(-6), math.radians(-78)), pr)
+violin_bow("Violin_Bow", (3.72, S + 0.3, 0.57), (4.42, S + 0.74, 0.585), pr)
 
 # ---- General Gordon and Henry Ward Beecher, on the south wall beside the window
 framed("Portrait_Gordon", "portrait_gordon", pr, "S", 5.3, 5.62, 2.15, 2.57, border=0.03)
@@ -911,195 +591,134 @@ for k in range(4):
     arm.rotation_euler = (-math.sin(a) * math.pi / 2, math.cos(a) * math.pi / 2, 0)
     lathe(f"Gasolier_Globe_{k}", [(0, 0), (0.05, 0), (0.08, 0.08), (0.06, 0.16), (0.04, 0.18), (0, 0.18)], (ax, ay, gz + 0.12), M["glass"], fu2, 16)
 
-# ================================================================= BAKER STREET (outside the east window)
-# The street is one flight below the floor. Across it stands a terrace of tall brick houses,
-# backlit by the afternoon: a tobacconist's, lodgings to let, a gas lamp with a man beneath it
-# who does not look up, and a hansom waiting at the kerb.
+# ================================================================= BAKER STREET, AT NIGHT (outside the east window)
+# The street is one flight below the floor. Across it stands a terrace of tall brick houses with a
+# few windows still lit: a tobacconist's, lodgings to let, and a covered passage beside the shop
+# with a lamp burning somewhere inside it. A man waits under the gas lamp and does not look up.
 stc = C["12_Street"]
+rng = random.Random(221)
 FX = W + 14.0                                         # the opposite building line
+FE = Facade("W", FX)
 box("Street_Road", (W + 0.15, -30, ZST - 0.1), (FX - 2.5, 40, ZST), M["road"], stc)
 box("Street_PavementNear", (W + 0.15, -30, ZST), (W + 2.6, 40, ZST + 0.15), M["stone"], stc)
 box("Street_PavementFar", (FX - 2.5, -30, ZST), (FX, 40, ZST + 0.15), M["stone"], stc)
-for k in range(-6, 10):                               # paving joints on the far pavement
+for k in range(-8, 11):                               # kerbstones and paving joints
     box(f"Street_Kerb_{k}", (FX - 2.52, k * 3.6, ZST), (FX - 2.46, k * 3.6 + 3.55, ZST + 0.16), M["stucco"], stc)
-
-def window_unit(name, y0, y1, z0, z1, c, bars=True, sill=True, head=True):
-    box(f"{name}_Pane", (FX - 0.03, y0, z0), (FX + 0.01, y1, z1), M["pane"], c)
-    if bars:
-        ym = (y0 + y1) / 2
-        box(f"{name}_BarV", (FX - 0.06, ym - 0.025, z0), (FX - 0.03, ym + 0.025, z1), M["sash"], c)
-        box(f"{name}_BarH", (FX - 0.06, y0, (z0 + z1) / 2 - 0.03), (FX - 0.03, y1, (z0 + z1) / 2 + 0.03), M["sash"], c)
-        for yy in (y0, y1 - 0.06):
-            box(f"{name}_Jamb_{yy:.2f}", (FX - 0.06, yy, z0), (FX - 0.02, yy + 0.06, z1), M["sash"], c)
-    if sill:
-        box(f"{name}_Sill", (FX - 0.16, y0 - 0.08, z0 - 0.1), (FX, y1 + 0.08, z0), M["stucco"], c)
-    if head:
-        box(f"{name}_Head", (FX - 0.12, y0 - 0.12, z1), (FX, y1 + 0.12, z1 + 0.22), M["stucco"], c)
-
-HW = 5.6
-for hi in range(-3, 6):
-    y0, y1 = 1.0 + hi * HW - HW / 2, 1.0 + hi * HW + HW / 2
-    nm = f"House_{hi + 3}"
-    top = ZST + 14.2 + (0.8 if hi % 3 == 1 else 0) - (0.5 if hi % 4 == 2 else 0)
-    box(f"{nm}_Brick", (FX, y0, ZST), (FX + 0.5, y1, top), M["brick"], stc)
-    box(f"{nm}_Stucco", (FX - 0.012, y0, ZST), (FX, y1, ZST + 3.7), M["stucco"], stc)
-    box(f"{nm}_Band", (FX - 0.14, y0, ZST + 3.7), (FX, y1, ZST + 3.92), M["stucco"], stc)
-    box(f"{nm}_Cornice", (FX - 0.45, y0, top - 0.35), (FX, y1, top), M["stucco"], stc)
-    box(f"{nm}_Parapet", (FX - 0.05, y0, top), (FX + 0.1, y1, top + 0.7), M["brick"], stc)
-    box(f"{nm}_Pilaster", (FX - 0.1, y0, ZST), (FX, y0 + 0.28, top - 0.35), M["stucco"], stc)
-    box(f"{nm}_Roof", (FX + 0.1, y0, top), (FX + 5.0, y1, top + 0.1), M["slate"], stc)
-    # chimney stack on the party wall, with pots
-    cz = top + 0.7
-    box(f"{nm}_Chimney", (FX + 0.6, y0 - 0.45, top), (FX + 1.4, y0 + 0.45, cz + 1.6), M["brick"], stc)
-    box(f"{nm}_ChimneyCap", (FX + 0.55, y0 - 0.5, cz + 1.6), (FX + 1.45, y0 + 0.5, cz + 1.72), M["stucco"], stc)
-    for k in range(3):
-        cyl(f"{nm}_Pot_{k}", (FX + 1.0, y0 - 0.28 + k * 0.28, cz + 1.72), 0.1, 0.55 + 0.1 * (k == 1), M["slate"], stc, 10, 0.075)
-    cols = [y0 + 0.9, (y0 + y1) / 2, y1 - 0.9]
-    for fi, (z0, hgt, wdt) in enumerate([(ZST + 4.5, 2.6, 1.05), (ZST + 8.0, 2.1, 0.95), (ZST + 11.1, 1.5, 0.85)]):
-        for ci, yc in enumerate(cols):
-            window_unit(f"{nm}_W{fi}{ci}", yc - wdt / 2, yc + wdt / 2, z0, z0 + hgt, stc)
-    # first-floor balcony with iron railings
-    box(f"{nm}_Balcony", (FX - 0.7, y0 + 0.4, ZST + 4.25), (FX, y1 - 0.4, ZST + 4.4), M["stucco"], stc)
-    box(f"{nm}_BalconyRail", (FX - 0.7, y0 + 0.4, ZST + 5.25), (FX - 0.65, y1 - 0.4, ZST + 5.3), M["figure"], stc)
-    for k in range(int((y1 - y0 - 0.8) / 0.16)):
-        yy = y0 + 0.42 + k * 0.16
-        box(f"{nm}_Baluster_{k}", (FX - 0.69, yy, ZST + 4.4), (FX - 0.67, yy + 0.02, ZST + 5.25), M["figure"], stc)
-    # ground floor: a door with a fanlight, and either a shop or the area railings
-    dy0 = y1 - 1.6
-    box(f"{nm}_Door", (FX - 0.02, dy0, ZST + 0.15), (FX + 0.01, dy0 + 1.0, ZST + 2.5), M["pane"], stc)
-    box(f"{nm}_DoorCase", (FX - 0.12, dy0 - 0.15, ZST + 2.5), (FX, dy0 + 1.15, ZST + 2.75), M["stucco"], stc)
-    box(f"{nm}_Fan", (FX - 0.02, dy0 + 0.1, ZST + 2.75), (FX + 0.01, dy0 + 0.9, ZST + 3.2), M["pane"], stc)
-    if hi == 0:      # the tobacconist's, opposite our window
-        box(f"{nm}_ShopWin", (FX - 0.03, y0 + 0.5, ZST + 0.6), (FX + 0.01, dy0 - 0.4, ZST + 2.7), M["pane"], stc)
+    box(f"Street_KerbNear_{k}", (W + 2.56, k * 3.6, ZST), (W + 2.62, k * 3.6 + 3.55, ZST + 0.16), M["stucco"], stc)
+houses = terrace("House", FE, -18.6, 9, 5.6, ZST, stc, rng, lit=0.22, front=True, passage=(4, 3.95, 5.55, 3.0))
+SHOP, PASSAGE = 3, 4
+for hi, (a0, a1, top) in enumerate(houses):
+    nm = f"House_{hi}"
+    if hi == SHOP:      # the tobacconist's, opposite our window
+        FE.box(f"{nm}_ShopWin", a0 + 0.5, a1 - 2.0, -0.03, 0.01, ZST + 0.6, ZST + 2.7, M["pane_lit"], stc)
         for k in range(4):
-            yy = y0 + 0.5 + (k + 1) * (dy0 - 0.9 - y0) / 5
-            box(f"{nm}_ShopBar_{k}", (FX - 0.06, yy - 0.025, ZST + 0.6), (FX - 0.03, yy + 0.025, ZST + 2.7), M["sash"], stc)
-        box(f"{nm}_ShopStall", (FX - 0.25, y0 + 0.4, ZST + 0.15), (FX, dy0 - 0.3, ZST + 0.6), M["walnut"], stc)
-        art(f"{nm}_Fascia", "fascia_bradley", (FX - 0.2, y0 + 0.5, ZST + 2.95), (FX - 0.15, dy0 - 0.3, ZST + 3.5), stc, FACE_W, frame=M["figure"])
-    else:
-        box(f"{nm}_AreaRail", (FX - 1.05, y0, ZST + 1.0), (FX - 1.0, dy0 - 0.2, ZST + 1.05), M["figure"], stc)
-        for k in range(int((dy0 - 0.2 - y0) / 0.14)):
-            yy = y0 + 0.05 + k * 0.14
-            box(f"{nm}_AreaSpike_{k}", (FX - 1.04, yy, ZST + 0.15), (FX - 1.02, yy + 0.02, ZST + 1.15), M["figure"], stc)
-        window_unit(f"{nm}_WG", y0 + 0.9, y0 + 2.2, ZST + 0.9, ZST + 3.0, stc)
-    if hi == 1:
-        art(f"{nm}_ToLet", "sign_lodgings", (FX - 0.07, y0 + 1.25, ZST + 1.4), (FX - 0.065, y0 + 1.85, ZST + 1.68), stc, FACE_W, frame=M["paper"])
-    if hi == -1:
-        art(f"{nm}_StreetName", "sign_baker", (FX - 0.03, y1 - 1.9, ZST + 3.98), (FX - 0.02, y1 - 0.4, ZST + 4.28), stc, FACE_W, frame=M["paper"])
+            aa = a0 + 0.5 + (k + 1) * (a1 - 2.5 - a0) / 5
+            FE.box(f"{nm}_ShopBar_{k}", aa - 0.025, aa + 0.025, -0.06, -0.03, ZST + 0.6, ZST + 2.7, M["sash"], stc)
+        FE.box(f"{nm}_ShopStall", a0 + 0.4, a1 - 1.9, -0.25, 0, ZST + 0.15, ZST + 0.6, M["walnut"], stc)
+        FE.art(f"{nm}_Fascia", "fascia_bradley", a0 + 0.5, a1 - 1.9, -0.2, -0.15, ZST + 2.95, ZST + 3.5, stc, frame=M["coat"])
+    elif hi != PASSAGE:
+        FE.box(f"{nm}_AreaRail", a0, a1 - 1.8, -1.05, -1.0, ZST + 1.0, ZST + 1.05, M["coat"], stc)
+        for k in range(int((a1 - 1.8 - a0) / 0.14)):
+            aa = a0 + 0.05 + k * 0.14
+            FE.box(f"{nm}_AreaSpike_{k}", aa, aa + 0.02, -1.04, -1.02, ZST + 0.15, ZST + 1.15, M["coat"], stc)
+        window(FE, f"{nm}_WG", a0 + 0.9, a0 + 2.2, ZST + 0.9, ZST + 3.0, stc, lit=rng.random() < 0.3)
+    if hi == PASSAGE + 1:
+        FE.art(f"{nm}_ToLet", "sign_lodgings", a0 + 1.25, a0 + 1.85, -0.07, -0.065, ZST + 1.4, ZST + 1.68, stc, frame=M["paper"])
+    if hi == SHOP - 1:
+        FE.art(f"{nm}_StreetName", "sign_baker", a1 - 1.9, a1 - 0.4, -0.03, -0.02, ZST + 3.98, ZST + 4.28, stc, frame=M["paper"])
+# the covered passage: through the arch, a flagged way, damp walls, and a lamp at the far end
+_, P0, P1, PH = (PASSAGE, 3.95, 5.55, 3.0)
+FE.box("Passage_Floor", P0, P1, 0, 11, ZST - 0.05, ZST + 0.02, M["stone"], stc)
+FE.box("Passage_WallL", P0 - 0.3, P0, 0.5, 11, ZST, ZST + 6, M["brick"], stc)
+FE.box("Passage_WallR", P1, P1 + 0.3, 0.5, 11, ZST, ZST + 6, M["brick"], stc)
+FE.box("Passage_Ceiling", P0, P1, 0.5, 6, ZST + PH, ZST + PH + 0.2, M["brick"], stc)
+FE.box("Passage_End", P0 - 0.3, P1 + 0.3, 11, 11.4, ZST, ZST + 6, M["brick"], stc)
+FE.box("Passage_Door", P0 + 0.4, P1 - 0.4, 10.98, 11.0, ZST, ZST + 2.2, M["pane"], stc)
+FE.box("Passage_LampArm", P1 - 0.5, P1, 7.95, 8.05, ZST + 2.7, ZST + 2.75, M["coat"], stc)
+lathe("Passage_Lamp", [(0, 0), (0.08, 0), (0.14, 0.32), (0, 0.32)], FE.p(P1 - 0.5, 8.0, ZST + 2.3), M["lamp_glass"], stc, 4)
+point_light("Passage_Lamp_Flame", FE.p(P1 - 0.5, 8.0, ZST + 2.45), 45, 0.1, (1.0, 0.75, 0.45))
 
-def gas_lamp(name, x, y, c):
-    lathe(f"{name}_Post", [(0, 0), (0.14, 0), (0.12, 0.3), (0.06, 0.45), (0.045, 3.0), (0.07, 3.1), (0, 3.12)], (x, y, ZST + 0.15), M["figure"], c, 12)
-    box(f"{name}_Bar", (x - 0.03, y - 0.35, ZST + 2.8), (x + 0.03, y + 0.35, ZST + 2.84), M["figure"], c)
-    lathe(f"{name}_Lantern", [(0, 0), (0.11, 0), (0.2, 0.5), (0, 0.5)], (x, y, ZST + 3.12), M["lamp_glass"], c, 4)
-    lathe(f"{name}_Cap", [(0, 0), (0.24, 0), (0.06, 0.18), (0.02, 0.3), (0, 0.3)], (x, y, ZST + 3.62), M["figure"], c, 4)
-gas_lamp("Lamp_A", FX - 1.6, 1.4, stc)
-gas_lamp("Lamp_B", FX - 1.6, 13.0, stc)
-gas_lamp("Lamp_C", W + 2.2, -6.0, stc)
+gas_lamp("Lamp_A", FX - 1.6, 1.4, ZST + 0.15, stc)
+gas_lamp("Lamp_B", FX - 1.6, 13.0, ZST + 0.15, stc)
+gas_lamp("Lamp_C", W + 2.2, -6.0, ZST + 0.15, stc)
+gas_lamp("Lamp_D", W + 2.2, 9.0, ZST + 0.15, stc)
 
-def figure(name, x, y, c, hat="bowler", umbrella=False, h=1.75):
-    lathe(f"{name}_Coat", [(0, 0), (0.32, 0), (0.25, 0.5), (0.17, 1.15), (0.2, 1.3), (0.1, 1.42), (0, 1.44)], (x, y, ZST + 0.15), M["figure"], c, 16)
-    sphere(f"{name}_Head", (x, y, ZST + 0.15 + 1.55), 0.11, M["figure"], c, (0.9, 0.9, 1.1))
-    if hat == "bowler":
-        sphere(f"{name}_Hat", (x, y, ZST + 0.15 + 1.66), 0.12, M["figure"], c, (1, 1, 0.75))
-        cyl(f"{name}_Brim", (x, y, ZST + 0.15 + 1.63), 0.18, 0.015, M["figure"], c, 16)
-    else:
-        cyl(f"{name}_Hat", (x, y, ZST + 0.15 + 1.62), 0.1, 0.3, M["figure"], c, 14, 0.11)
-        cyl(f"{name}_Brim", (x, y, ZST + 0.15 + 1.62), 0.17, 0.015, M["figure"], c, 16)
-    if umbrella:
-        cyl(f"{name}_Shaft", (x + 0.18, y, ZST + 0.15 + 0.9), 0.01, 1.3, M["figure"], c, 6)
-        lathe(f"{name}_Umbrella", [(0, 0), (0.62, 0), (0.45, 0.2), (0.15, 0.32), (0, 0.36)], (x + 0.18, y, ZST + 0.15 + 2.05), M["figure"], c, 9)
-figure("Watcher", FX - 1.95, 1.9, stc, umbrella=True)
-figure("Passerby", FX - 1.2, 7.2, stc, hat="top")
-
-# the hansom, waiting at the near kerb, facing north, with its horse
+# the hansom, waiting at the far kerb, facing north, with its horse
 hx, hy = FX - 3.4, 5.6
 for sx in (-1, 1):
-    ring = lathe(f"Hansom_Wheel_{sx}", [(0.8, -0.02), (0.86, -0.02), (0.86, 0.02), (0.8, 0.02)], (hx + 0.75 * sx, hy, ZST + 0.86), M["figure"], stc, 32)
+    wx = hx + 0.75 * sx
+    ring = lathe(f"Hansom_Wheel_{sx}", [(0.8, -0.02), (0.86, -0.02), (0.86, 0.02), (0.8, 0.02)], (wx, hy, ZST + 0.86), M["coat"], stc, 32)
     ring.rotation_euler = (0, math.pi / 2, 0)
-    for k in range(8):
-        sp = box(f"Hansom_Spoke_{sx}_{k}", (-0.015, -0.015, -0.8), (0.015, 0.015, 0.8), M["figure"], stc)
-        sp.location = (hx + 0.75 * sx, hy, ZST + 0.86); sp.rotation_euler = (k * math.pi / 8, 0, 0)
-box("Hansom_Body", (hx - 0.65, hy - 0.7, ZST + 0.9), (hx + 0.65, hy + 0.5, ZST + 2.5), M["figure"], stc, 0.08)
-box("Hansom_Apron", (hx - 0.6, hy + 0.5, ZST + 0.9), (hx + 0.6, hy + 0.56, ZST + 1.8), M["walnut"], stc)
-box("Hansom_Roof", (hx - 0.7, hy - 0.8, ZST + 2.5), (hx + 0.7, hy + 0.6, ZST + 2.58), M["figure"], stc)
-box("Hansom_Perch", (hx - 0.3, hy - 1.05, ZST + 2.4), (hx + 0.3, hy - 0.75, ZST + 2.55), M["figure"], stc)
+    for k in range(10):
+        a = k * math.pi / 5
+        rod(f"Hansom_Spoke_{sx}_{k}", (wx, hy, ZST + 0.86), (wx, hy + 0.8 * math.cos(a), ZST + 0.86 + 0.8 * math.sin(a)), 0.014, M["coat"], stc, segs=6)
+    cyl(f"Hansom_Hub_{sx}", (wx - 0.06 * sx, hy, ZST + 0.86), 0.07, 0.12, M["coat"], stc, 12).rotation_euler = (0, math.pi / 2 * sx, 0)
+box("Hansom_Axle", (hx - 0.8, hy - 0.03, ZST + 0.83), (hx + 0.8, hy + 0.03, ZST + 0.89), M["coat"], stc)
+box("Hansom_Body", (hx - 0.65, hy - 0.7, ZST + 0.95), (hx + 0.65, hy + 0.5, ZST + 2.5), M["coat"], stc, 0.08)
+box("Hansom_Apron", (hx - 0.6, hy + 0.5, ZST + 0.95), (hx + 0.6, hy + 0.56, ZST + 1.8), M["walnut"], stc)
+box("Hansom_Roof", (hx - 0.7, hy - 0.8, ZST + 2.5), (hx + 0.7, hy + 0.6, ZST + 2.58), M["coat"], stc)
+box("Hansom_Perch", (hx - 0.3, hy - 1.05, ZST + 2.3), (hx + 0.3, hy - 0.75, ZST + 2.45), M["coat"], stc)
+rod("Hansom_PerchStay", (hx, hy - 0.9, ZST + 2.3), (hx, hy - 0.6, ZST + 1.6), 0.02, M["coat"], stc)
+lathe("Hansom_Lamp", [(0, 0), (0.07, 0), (0.09, 0.2), (0, 0.24)], (hx + 0.72, hy + 0.45, ZST + 1.9), M["lamp_glass"], stc, 4)
+point_light("Hansom_Lamp_Flame", (hx + 0.72, hy + 0.45, ZST + 2.0), 10, 0.05, (1.0, 0.75, 0.45))
 for sx in (-1, 1):
-    sh_ = box(f"Hansom_Shaft_{sx}", (hx + 0.45 * sx - 0.03, hy + 0.4, ZST + 1.2), (hx + 0.45 * sx + 0.03, hy + 3.2, ZST + 1.26), M["walnut"], stc)
-figure("Cabman", hx, hy - 0.9, stc, hat="top")
-bpy.data.objects["Cabman_Coat"].location.z = ZST + 2.55 - 0.15
-bpy.data.objects["Cabman_Head"].location.z = ZST + 2.55 + 1.4
-bpy.data.objects["Cabman_Hat"].location.z = ZST + 2.55 + 1.47
-bpy.data.objects["Cabman_Brim"].location.z = ZST + 2.55 + 1.47
-whip = cyl("Cabman_Whip", (hx + 0.2, hy - 0.8, ZST + 3.3), 0.008, 1.4, M["figure"], stc, 4)
-whip.rotation_euler = (math.radians(-35), 0, 0)
-# the horse, head low
-hz = ZST + 1.35
+    rod(f"Hansom_Shaft_{sx}", (hx + 0.45 * sx, hy + 0.4, ZST + 1.2), (hx + 0.38 * sx, hy + 3.3, ZST + 1.3), 0.03, M["walnut"], stc)
+hz = ZST + 1.35            # the horse, head low, one hind hoof resting
 sphere("Horse_Body", (hx, hy + 2.6, hz), 0.42, M["horse"], stc, (0.62, 1.55, 0.72))
-for k, (dy, dz) in enumerate([(3.15, 0.35), (3.4, 0.6)]):
-    sphere(f"Horse_Neck_{k}", (hx, hy + dy, hz + dz * 0.8), 0.2, M["horse"], stc, (0.7, 1.1, 1.3))
-sphere("Horse_Head", (hx, hy + 3.7, hz + 0.55), 0.13, M["horse"], stc, (0.8, 2.1, 0.9))
+for k, (dy, dz) in enumerate([(3.15, 0.3), (3.4, 0.5)]):
+    sphere(f"Horse_Neck_{k}", (hx, hy + dy, hz + dz), 0.2, M["horse"], stc, (0.7, 1.1, 1.3))
+sphere("Horse_Head", (hx, hy + 3.68, hz + 0.42), 0.13, M["horse"], stc, (0.8, 2.1, 0.9))
 for sx in (-1, 1):
-    cyl(f"Horse_Ear_{sx}", (hx + 0.06 * sx, hy + 3.55, hz + 0.68), 0.025, 0.12, M["horse"], stc, 6, 0.004)
-for k, (dx, dy) in enumerate([(-0.17, 2.1), (0.17, 2.1), (-0.17, 3.05), (0.17, 3.05)]):
-    cyl(f"Horse_Leg_{k}", (hx + dx, hy + dy, ZST), 0.05, hz - ZST - 0.15, M["horse"], stc, 8, 0.07)
-tl = cyl("Horse_Tail", (hx, hy + 1.95, hz + 0.1), 0.06, 0.7, M["horse"], stc, 8, 0.02)
-tl.rotation_euler = (math.radians(160), 0, 0)
+    rod(f"Horse_Ear_{sx}", (hx + 0.06 * sx, hy + 3.5, hz + 0.55), (hx + 0.07 * sx, hy + 3.48, hz + 0.68), 0.025, M["horse"], stc, 0.004)
+for k, (dx, dy, bend) in enumerate([(-0.17, 2.1, 0), (0.17, 2.1, 0.12), (-0.17, 3.05, 0), (0.17, 3.05, 0)]):
+    knee = (hx + dx, hy + dy + bend, ZST + 0.55)
+    rod(f"Horse_Leg_{k}a", (hx + dx, hy + dy, hz - 0.15), knee, 0.065, M["horse"], stc, 0.045)
+    rod(f"Horse_Leg_{k}b", knee, (hx + dx, hy + dy - bend * 0.5, ZST + 0.04 + bend * 0.3), 0.045, M["horse"], stc, 0.05)
+rod("Horse_Tail", (hx, hy + 1.98, hz + 0.15), (hx, hy + 1.85, hz - 0.55), 0.07, M["horse"], stc, 0.02)
 
-# ---- unbaked distance: a hatched sky beyond the terrace, and roofs beyond the south window
+# ================================================================= THE MEWS (outside the south window)
+# Our house is on the corner: the side window looks across a yard wall and a cobbled mews to the
+# backs of the next street — sculleries, drainpipes, a stair window lit — and the moon above them.
+FS = Facade("N", S - 16.0)
+box("Mews_Lane", (-20, S - 16.0, ZST - 0.1), (FX, S - 3.8, ZST), M["road"], stc)
+box("Mews_Yard", (-0.2, S - 3.5, ZST - 0.1), (W + 0.15, S - 0.15, ZST), M["stone"], stc)
+box("Mews_YardWall", (-0.5, S - 3.8, ZST), (W + 0.6, S - 3.5, ZST + 2.4), M["brick"], stc)
+box("Mews_YardCoping", (-0.55, S - 3.85, ZST + 2.4), (W + 0.65, S - 3.45, ZST + 2.52), M["stucco"], stc)
+box("Mews_Gate", (4.9, S - 3.82, ZST), (5.9, S - 3.78, ZST + 2.1), M["walnut"], stc)
+box("Mews_Privy", (0.3, S - 3.5, ZST), (1.6, S - 2.4, ZST + 2.2), M["brick"], stc)
+box("Mews_PrivyRoof", (0.2, S - 3.55, ZST + 2.2), (1.7, S - 2.3, ZST + 2.32), M["slate"], stc)
+box("Mews_BackWall", (-0.2, S - 0.15, ZST), (W + 0.15, S, 0), M["brick"], stc)       # our own house, below the window
+terrace("Back", FS, -14.0, 7, 5.2, ZST, stc, rng, lit=0.3, front=False)
+gas_lamp("Lamp_Mews", 2.4, S - 13.6, ZST, stc, power=45)
+
+# shadow only: the neighbouring houses on our side of Baker Street (never drawn, never seen)
+box("Occluder_North", (-0.3, D + 0.3, ZST), (W + 0.15, 40, H + 4.0), M["brick"], stc)
+
+# ---- the people, drawn as Gorey drew them; the viewer moves them a frame at a time
+person("Person_Watcher", "gent", (FX - 1.95, 1.9, ZST + 0.15), -90, hat="bowler", umbrella="open")
+person("Person_Walker", "gent", (FX - 0.9, -3.0, ZST + 0.15), 180, hat="top", umbrella="furled", h=1.9)
+person("Person_Lady", "lady", (FX - 1.3, 8.0, ZST + 0.15), 0)
+person("Person_Lurker", "gent", (FX + 0.7, 4.75, ZST), -90, hat="bowler", scarf=True, h=1.75)
+person("Person_Cabman", "gent", (hx, hy - 0.9, ZST + 2.45 - 0.42), 180, hat="top", scarf=True, h=1.7)
+person("Person_Constable", "constable", (0.0, S - 12.0, ZST), 90, h=1.85)
+cat("Cat_Wall", (3.4, S - 15.0, ZST + 2.55), 180)     # on a scullery roof across the mews
+
+# ================================================================= the sky
 exc = C["13_Exterior"]
-box("Exterior_SkyE", (W + 70, -80, -30), (W + 70.5, 90, 70), M["sky_far"], exc)
-art("Exterior_Roofs", "rooftops", (-14, S - 18.5, -5.0), (20, S - 18.0, 12.0), exc, FACE_N, frame=M["sky_far"])
-box("Exterior_SkyS", (-60, S - 60.5, -30), (70, S - 60, 70), M["sky_far"], exc)
+box("Exterior_SkyE", (W + 70, -80, -30), (W + 70.5, 90, 70), M["sky_night"], exc)
+box("Exterior_SkyS", (-80, S - 60.5, -30), (80, S - 60, 70), M["sky_night"], exc)
+box("Exterior_SkyN", (-80, 90, -30), (90, 90.5, 70), M["sky_night"], exc)
+MOON = Vector((-12.0, S - 56.0, 30.0))
+sphere("Exterior_Moon", tuple(MOON), 2.6, M["moon"], exc, segs=(32, 16))
 
 # ================================================================= LIGHTING (for the bake)
-sun = bpy.data.lights.new("Sun_Window", "SUN"); sun.energy = 5.0; sun.angle = math.radians(4); sun.color = (1, 0.95, 0.88)
-so = bpy.data.objects.new("Sun_Window", sun)
-so.rotation_euler = Vector((-0.8, -0.25, -0.55)).normalized().to_track_quat("-Z", "Y").to_euler()
-C["10_Lighting"].objects.link(so)
-# skylight through each window, emitting into the room (an area light shines along its local -Z)
-area = bpy.data.lights.new("Window_Sky", "AREA"); area.energy = 110; area.shape = "RECTANGLE"
-area.size, area.size_y = 4.6, 1.3                 # local x is vertical once turned, local y runs along the wall
-ao = bpy.data.objects.new("Window_Sky", area); ao.location = (W - 0.05, 2.9, 3.1)
-ao.rotation_euler = (0, math.radians(90), 0)
-C["10_Lighting"].objects.link(ao)
-area2 = bpy.data.lights.new("WindowS_Sky", "AREA"); area2.energy = 60; area2.shape = "RECTANGLE"
-area2.size, area2.size_y = 1.1, 3.4
-ao2 = bpy.data.objects.new("WindowS_Sky", area2); ao2.location = ((SX0 + SX1) / 2, S + 0.05, 2.6)
-ao2.rotation_euler = (math.radians(90), 0, 0)
-C["10_Lighting"].objects.link(ao2)
-fill = bpy.data.lights.new("Room_Fill", "AREA"); fill.energy = 650; fill.size = 5.0
-fo2 = bpy.data.objects.new("Room_Fill", fill); fo2.location = (3.2, 1.0, H - 0.3)
-C["10_Lighting"].objects.link(fo2)
-fill2 = bpy.data.lights.new("Room_Fill_S", "AREA"); fill2.energy = 380; fill2.size = 4.0
-fo3 = bpy.data.objects.new("Room_Fill_S", fill2); fo3.location = (3.2, -1.6, H - 0.3)
-C["10_Lighting"].objects.link(fo3)
-world = bpy.data.worlds.new("World"); world.use_nodes = True
-world.node_tree.nodes["Background"].inputs["Color"].default_value = (1, 1, 1, 1)
-world.node_tree.nodes["Background"].inputs["Strength"].default_value = 0.6
-scene.world = world
+# A quarter past four in the morning: the lamps and the fire light the room; the moon, low in the
+# south-west, comes in at the side window and lights the far side of Baker Street.
+sun_light("Moon", Vector((3.2, 1.0, 0.0)) - MOON, 4.5, 0.5)
+world_light(0.05)
+area_light("Window_Sky", (W - 0.05, 2.9, 3.1), (-1, 0, 0), 14, 1.3, 4.6)
+area_light("WindowS_Sky", ((SX0 + SX1) / 2, S + 0.05, 2.6), (0, 1, 0), 10, 1.1, 3.4)
+area_light("Room_Fill", (3.2, 1.0, H - 0.3), (0, 0, -1), 170, 5.0, 5.0)
+area_light("Room_Fill_S", (3.2, -1.6, H - 0.3), (0, 0, -1), 110, 4.0, 4.0)
 
-# ================================================================= CAMERAS (composed for portrait 9:16)
-def cam(name, loc, target, vfov_deg):
-    cd = bpy.data.cameras.new(name)
-    cd.sensor_fit = "VERTICAL"; cd.sensor_height = 24.0
-    cd.lens = 12.0 / math.tan(math.radians(vfov_deg) / 2)
-    cd.clip_start = 0.05; cd.clip_end = 60
-    o = bpy.data.objects.new(name, cd)
-    o.location = loc
-    o.rotation_euler = (Vector(target) - Vector(loc)).to_track_quat("-Z", "Y").to_euler()
-    o["vfov_deg"] = vfov_deg
-    C["11_Cameras"].objects.link(o)
-    return o
-
-cams = [
-    cam("CAM_00_Overview", (3.2, -1.9, 1.95), (3.2, D, 1.8), 58),
-    cam("CAM_01_ThinkingChair", (2.3, -0.35, 1.45), (0.85, 2.05, 0.95), 56),
-    cam("CAM_02_Desk", (4.0, -0.1, 1.65), (5.65, 1.6, 0.95), 52),
-    cam("CAM_03_PuzzleBox", (3.4, -0.15, 1.55), (3.25, 2.6, 0.7), 54),
-]
-scene.camera = cams[0]
-scene.render.engine = "CYCLES"
-scene.render.resolution_x, scene.render.resolution_y = 1080, 1920
-scene.view_settings.view_transform = "Standard"
-bpy.ops.wm.save_as_mainfile(filepath=OUT)
-print("saved", OUT, len(bpy.data.objects), "objects")
+finish(OUT)

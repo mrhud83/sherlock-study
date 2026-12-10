@@ -34,7 +34,7 @@ SAMPLES = 16 if QUICK else 128
 RES_DIV = 4 if QUICK else 1
 ATLAS_RES = {"Shell": 2048, "FireplaceBuiltins": 1024, "Furniture": 2048, "Props": 1024, "Street": 1024}
 MARGIN_PX = 16
-DECALS = {8, 9, 10, 11, 12, 15}      # TREE, BOTANICAL, BOX_FRONT, BOX_TOP, NOTE, ATLAS
+DECALS = {8, 9, 10, 11, 12, 15, 17}  # TREE, BOTANICAL, BOX_FRONT, BOX_TOP, NOTE, ATLAS, LETTER
 PAT_ATLAS = 15
 ART = json.load(open(os.path.join(ROOT, "art", "atlas.json")))
 PATTERN_DIV = 32.0
@@ -63,8 +63,11 @@ for n in ("Atmosphere_Volume_PREVIEWONLY", "Window_Glass"):
     if n in bpy.data.objects:
         bpy.data.objects.remove(bpy.data.objects[n], do_unlink=True)
 EXTERIOR = [o for o in scene.objects if o.type == "MESH" and o.name.startswith("Exterior_")]
+# people are exported whole and unbaked (the viewer moves them); occluders only cast shadows in the bake
+PEOPLE = [o for o in scene.objects if o.type == "MESH" and "People" in {c.name for c in o.users_collection}]
+OCCLUDERS = [o for o in scene.objects if o.type == "MESH" and o.name.startswith("Occluder_")]
 OUTDOOR = {o.name for o in scene.objects if o.type == "MESH" and
-           ({c.name for c in o.users_collection} & {"12_Street", "13_Exterior"} or o in EXTERIOR)}
+           ({c.name for c in o.users_collection} & {"12_Street", "13_Exterior", "People"} or o in EXTERIOR)}
 
 # ---------------------------------------------------------------- station targets
 def look_target(cam, dist=3.0):
@@ -83,7 +86,7 @@ PROP_NAMES = ("PuzzleBox", "Note", "Teacup", "Saucer", "Skull", "Mantel_Book", "
               "Desk_Books", "Desk_Inkwell", "Desk_Quill", "BellJar", "Botanical_",
               "Paper_", "GameLetter", "Crumple_")
 def atlas_for(o):
-    if o in EXTERIOR:
+    if o in EXTERIOR or o in PEOPLE or o in OCCLUDERS:
         return None
     colls = {c.name for c in o.users_collection}
     if "12_Street" in colls:
@@ -157,9 +160,9 @@ def write_ink(o):
         for li, r in zip(p.loop_indices, raw):
             if decal:
                 fu, fv = face_uv(me.vertices[me.loops[li].vertex_index].co, n, decal, bounds)
+                if rot == 1:
+                    fu, fv = 1 - fv, fu
                 if pat == PAT_ATLAS:
-                    if rot == 1:
-                        fu, fv = 1 - fv, fu
                     u0, v0, u1, v1 = cell["rect"]
                     fu, fv = u0 + fu * (u1 - u0), v0 + fv * (v1 - v0)
                 uv.data[li].uv = (fu, fv)
@@ -168,7 +171,7 @@ def write_ink(o):
             col.data[li].color = (albedo, pat / PATTERN_DIV, emit, outdoor)
     me.color_attributes.active_color = col
 
-for o in all_meshes:
+for o in all_meshes + PEOPLE:
     write_ink(o)
 log("ink attributes + pattern UVs written")
 
@@ -192,9 +195,15 @@ def never_seen(f):
             (n.y > 0.5 and c.y > D + EPS) or (n.y < -0.5 and c.y < S - EPS) or
             (n.z > 0.5 and c.z > H + EPS) or (n.z < -0.5 and c.z < 0.006))
 def never_seen_street(f):
-    # the street is only ever seen from inside the room, west of it and above most of it
+    # Outside is only ever seen from inside the room: Baker Street (east) through the east window,
+    # the mews (south) through the side window. Faces turned away from the room, and undersides
+    # below eye level, are never seen.
     c, n = f.calc_center_median(), f.normal
-    return n.x > 0.5 or (n.z < -0.5 and c.z < 1.0)
+    if n.z < -0.5 and c.z < 1.0:
+        return True
+    if c.x < W + 0.3 and c.y < S:          # the mews
+        return n.y < -0.5 or (n.x > 0.5 and c.x > W)
+    return n.x > 0.5
 for name, o in joined.items():
     bm = bmesh.new(); bm.from_mesh(o.data)
     test = never_seen_street if name == "Street" else never_seen
@@ -354,6 +363,11 @@ def set_single_material(o, m):
 for name, o in joined.items():
     set_single_material(o, lightmap_material(f"MAT_{name}", bpy.data.images[f"LM_{name}"], scale_for[name]))
 set_single_material(ext, lightmap_material("MAT_Exterior", None, 1.0))
+unlit = lightmap_material("MAT_Unlit", None, 1.0)
+for o in PEOPLE:
+    set_single_material(o, unlit)
+for o in OCCLUDERS:
+    bpy.data.objects.remove(o, do_unlink=True)
 
 bpy.ops.object.select_all(action="DESELECT")
 for o in scene.objects:
