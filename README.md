@@ -99,6 +99,12 @@ engraving) and the Vernet are photographs of public-domain works from Wikimedia 
 **Through the doorway in the west wall** a long papered hall, with a hall table under Claude-Joseph
 Vernet's *A Shipwreck in Stormy Seas* in a gilt frame (his grandmother was the sister of Vernet, the French artist) and a hat-stand, leads to the dining room, where a table is laid for six under a lit candelabrum.
 
+**Out of the corner window** (east wall, south) one looks down Baker Street; the sideboard stands between it
+and the big window, with the *Gloria Scott* above.
+
+**Outside the study door** is the landing: a gas jet turned low, a hall chair, and the stair going down into
+the dark past a turned newel.
+
 **Out of the side window** a yard wall and a cobbled mews lead to the backs of the next street. There are
 sculleries, drainpipes and a lit stair window, a constable on his beat, a cat on a scullery roof, and the moon
 above.
@@ -168,7 +174,9 @@ Each material carries `ink_albedo` (paper 1 … ink 0) and `ink_pattern`, a patt
   your gaze. A second finger can look about at the same time. The dial turns and steps sideways gently. On a desktop, W A S D
   walk, the arrow keys or Q and E turn, and the mouse looks. While you walk, the quick places (Chair, Clues,
   Chemistry, Conclusion) slide out in a right-justified stack at the right and slide back a few seconds after
-  you stop; on a desktop they also come out, and stay, while the mouse is down near them.
+  you stop; on a desktop they also come out, and stay, while the mouse is down near them. Pressing one is a
+  blink rather than a walk: two lids with curved edges close over the drawing, you are moved, and they open on
+  the new place.
 - **Looking around:** drag to look all the way round; let go mid-drag and the view carries on a little and
   slows. Scroll to zoom on a desktop; there is no pinch on a touch screen, where a second finger on the
   drawing is ignored so it never fights the turning. The camera holds still when idle, so the strokes do too.
@@ -180,7 +188,9 @@ Each material carries `ink_albedo` (paper 1 … ink 0) and `ink_pattern`, a patt
   live, falling off with distance and turning away from faces that face away); it goes out when you leave.
 - **The chair:** a tall wingback by the fire, turned to the room, with a side table and reading lamp at its
   right hand. Under the Dartmoor map by the hall door stands a chest of four drawers with its lamp. It is where the word-association game will be.
-- **The violin** (`src/engine/performance.js`): you begin seated on the settee facing the fire, the violin
+- **The way in** (`room.entrance`): you begin on the landing outside, facing the study door. It swings open,
+  you walk in and sit on the settee, and the door swings to behind you. (A `#station` in the address skips it.)
+- **The violin** (`src/engine/performance.js`): you sit on the settee facing the fire, the violin
   playing (from your first touch or key, as browsers require). Press it later and you sit there again. It plays `public/audio/violin.mp3` if present; otherwise a synthesised
   stand-in (`music.js`). Going anywhere else lays it back.
 - **Firelight:** the fire's baked light on what is near it, and facing it (the hearth, the breast, the walls

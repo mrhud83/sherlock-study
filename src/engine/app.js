@@ -170,7 +170,7 @@ export async function start(room) {
 
   // ---------------------------------------------------------------- going to places
   let speedNow = 0, yawRate = 0, pitchRate = 0;
-  function goTo(i, { instant = false } = {}) {
+  function goTo(i, { instant = false, obstacles = null } = {}) {
     const s = STATIONS[i];
     if (portal?.busy) return;
     if (perf?.active) {                                    // put the violin down first, then go
@@ -193,7 +193,7 @@ export async function start(room) {
       arrive();
     } else {
       walk = planWalk(from, { pos: s.position, yaw: s.yaw, pitch: s.pitch, at: s.atV, sit: !!s.sit, stand: s.stand },
-        { obstacles: room.obstacles, eye: room.eye });
+        { obstacles: obstacles ? [...room.obstacles, ...obstacles] : room.obstacles, eye: room.eye });
       walk.fromFov = fromFov;
       view.yaw = from.yaw; view.pitch = from.pitch;
     }
@@ -273,6 +273,32 @@ export async function start(room) {
     if (i !== undefined && (i !== current || walk)) goTo(i);
   }
 
+  // ---- the quick places: one shuts one's eyes and opens them there. Two lids, their edges curved
+  // like an eyelid's, close over the drawing; behind them one is moved; they open on the new place.
+  const lids = document.createElement('div');
+  lids.id = 'lids';
+  lids.innerHTML = '<div class="lid upper"></div><div class="lid lower"></div>';
+  document.body.append(lids);
+  let blinking = false;
+  const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+  async function blinkTo(slug) {
+    const i = bySlug[slug];
+    if (blinking || i === undefined || portal?.busy || (i === current && !walk)) return;
+    blinking = true;
+    entering = false;
+    lids.className = 'shut';
+    await wait(340);
+    if (perf?.active) { leaving = true; await perf.stop(); leaving = false; }
+    walk = null; intro = null;
+    inertia.yaw = inertia.pitch = 0;
+    goTo(i, { instant: true });
+    await wait(260);                                       // a beat with the eyes shut
+    lids.className = 'opening';
+    await wait(520);
+    lids.className = '';
+    blinking = false;
+  }
+
   // ---------------------------------------------------------------- input: looking
   // Drag to look (with a little momentum when you let go); scroll to zoom on a desktop. There is no
   // pinch: on a touch screen a second finger on the drawing is ignored and the first keeps turning the
@@ -336,7 +362,7 @@ export async function start(room) {
   addEventListener('keydown', (e) => {
     if (portal?.busy) return;
     const n = Number(e.key);
-    if (n >= 1 && n <= Math.min(9, anchors.length)) goToSlug(anchors[n - 1]);
+    if (n >= 1 && n <= Math.min(9, anchors.length)) blinkTo(anchors[n - 1]);
   });
 
   // hovering with a mouse: say what a press would do
@@ -366,7 +392,7 @@ export async function start(room) {
   const roam = createRoam({ floor: room.floor ?? [room.bounds], obstacles: room.obstacles, eye: room.eye });
   const controls = createControls({
     anchors: anchors.map((slug) => ({ slug, label: STATIONS[bySlug[slug]].short ?? STATIONS[bySlug[slug]].label })),
-    onAnchor: (slug) => goToSlug(slug),
+    onAnchor: (slug) => blinkTo(slug),
     onStart: () => ui.hideHint(),
   });
 
@@ -410,9 +436,28 @@ export async function start(room) {
   const perf = room.performance ? createPerformance({ root: gltf.scene, names: room.performance, base: BASE }) : null;
   let leaving = false, pendingPerformance = false;
 
-  const startAt = bySlug[location.hash.slice(1)] ?? bySlug[room.start] ?? 0;
-  goTo(startAt, { instant: true });
-  if (startAt === (bySlug[room.start] ?? 0) && room.intro) intro = { t0: performance.now() + room.intro.delay, ...room.intro };
+  const fromHash = bySlug[location.hash.slice(1)];
+  const startAt = fromHash ?? bySlug[room.start] ?? 0;
+  // ---- the way in (room.entrance): one stands outside the door; it swings open, one walks in to
+  // the start, and the door swings to behind one
+  const ent = room.entrance;
+  const door = ent ? pivoted(gltf.scene.getObjectByName(ent.door)) : null;
+  const doorBase = door ? door.quaternion.clone() : null;
+  const doorQ = new THREE.Quaternion(), UP = new THREE.Vector3(0, 1, 0);
+  let doorAngle = 0, doorWant = 0, entering = false;
+  if (ent && fromHash === undefined) {
+    view.pos.copy(b(...ent.pos));
+    const d = b(...ent.at).sub(view.pos).normalize();
+    view.yaw = Math.atan2(-d.x, -d.z); view.pitch = Math.asin(THREE.MathUtils.clamp(d.y, -1, 1));
+    view.fov = ent.fov ?? 60; view.raw = false;
+    current = -1; ui.select(-1);
+    entering = true;
+    setTimeout(() => { doorWant = ent.open; }, ent.openAt ?? 900);
+    setTimeout(() => { if (entering && current < 0 && !walk) goTo(startAt, { obstacles: ent.obstacles }); }, ent.walkAt ?? 2000);
+  } else {
+    goTo(startAt, { instant: true });
+    if (startAt === (bySlug[room.start] ?? 0) && room.intro) intro = { t0: performance.now() + room.intro.delay, ...room.intro };
+  }
   setTimeout(() => controls.show(4200), 900);   // show, once, where one can go
 
   let last = performance.now();
@@ -466,6 +511,11 @@ export async function start(room) {
     lastPos.copy(view.pos); lastYaw = view.yaw; lastPitch = view.pitch;
     figures.update(now / 1000);
     updateLamps(now, dt);
+    if (door) {
+      if (entering && -view.pos.z > ent.closeAfterY) { entering = false; doorWant = 0; }
+      doorAngle += (doorWant - doorAngle) * (1 - Math.exp(-dt / 0.5));
+      door.quaternion.copy(doorBase).premultiply(doorQ.setFromAxisAngle(UP, doorAngle));
+    }
     // no idle sway: a still camera keeps the pen strokes still
     camera.position.copy(view.pos);
     camera.rotation.set(view.pitch + look.pitch, view.yaw + look.yaw, 0, 'YXZ');

@@ -245,6 +245,8 @@ def never_seen_hall(f):
     c, n = f.calc_center_median(), f.normal
     if n.z < -0.5 and c.z < 0.006:
         return True
+    if c.y < -2.6 and c.x > -1.7:                             # the landing outside the study door
+        return (n.y < -0.5 and c.y < -4.4 - EPS) or (n.x > 0.5 and c.x > 2.8 + EPS) or (n.z > 0.5 and c.z > 3.9 + EPS)
     if c.x > -4.75:                                           # the hall: x -4.6..-0.15, y -0.35..1.45
         return (n.y < -0.5 and c.y < -0.35 - EPS) or (n.y > 0.5 and c.y > 1.45 + EPS) or (n.z > 0.5 and c.z > 3.6 + EPS)
     return ((n.x < -0.5 and c.x < -9.4 - EPS) or (n.y < -0.5 and c.y < -2.2 - EPS) or

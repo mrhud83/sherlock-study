@@ -51,6 +51,9 @@ boolean(west, prism("cut", arch_outline(HY0, HY1, -0.1, HZS), -T - 0.1, 0.1, M["
 WY0, WY1, WZ0, WZS = 2.2, 3.6, 0.65, 5.0
 east = box("Wall_E", (W, S, 0), (W + T, D, H), M["plaster"], sh)
 boolean(east, prism("cut", arch_outline(WY0, WY1, WZ0, WZS), W - 0.1, W + T + 0.1, M["plaster"], sh))
+# and a narrower one in the south-east corner, looking down Baker Street (y -2.3 to -1.2)
+EY0, EY1, EZ0, EZS = -2.3, -1.2, 0.8, 4.3
+boolean(east, prism("cut", arch_outline(EY0, EY1, EZ0, EZS), W - 0.1, W + T + 0.1, M["plaster"], sh))
 # South wall: the door (with a fanlight) and a second, narrower arched window
 DX0, DX1, DZ = 0.95, 2.05, 3.0
 SX0, SX1, SZ0, SZS = 3.7, 4.9, 0.8, 4.3
@@ -59,7 +62,8 @@ boolean(south, slab_xz("cut", arch_outline(DX0, DX1, -0.1, DZ), S - T - 0.1, S +
 boolean(south, slab_xz("cut", arch_outline(SX0, SX1, SZ0, SZS), S - T - 0.1, S + 0.1, M["plaster"], sh))
 for nm, a, b in [("N", (0, D - 0.03, 0), (W, D, 0.18)), ("W_a", (0, S, 0), (0.03, HY0 - 0.12, 0.18)),
                  ("W_b", (0, HY1 + 0.12, 0), (0.03, D, 0.18)),
-                 ("E_a", (W - 0.03, S, 0), (W, WY0, 0.18)),
+                 ("E_0", (W - 0.03, S, 0), (W, EY0, 0.18)),
+                 ("E_a", (W - 0.03, EY1, 0), (W, WY0, 0.18)),
                  ("E_b", (W - 0.03, WY1, 0), (W, D, 0.18)),
                  ("S_a", (0, S, 0), (DX0 - 0.12, S + 0.03, 0.18)),
                  ("S_b", (DX1 + 0.12, S, 0), (W, S + 0.03, 0.18))]:
@@ -280,6 +284,17 @@ curtain_x("Curtain_N", WY1 - 0.15, WY1 + 0.75, WZS + 0.95, W - 0.03, M["curtain"
 curtain_x("Curtain_S", WY0 - 0.35, WY0 + 0.05, WZS + 0.95, W - 0.03, M["curtain"], wn, folds=3, amp=0.05)
 box("Curtain_Rod", (W - 0.14, WY0 - 0.5, WZS + 0.95), (W - 0.1, WY1 + 0.9, WZS + 0.99), M["ebony"], wn)
 
+# ---- the corner window (east wall, south) and its curtains
+ef = prism("WindowE2_Frame", arch_outline(EY0, EY1, EZ0, EZS), W + 0.02, W + 0.1, M["frame"], wn)
+boolean(ef, prism("cut", arch_outline(EY0 + 0.07, EY1 - 0.07, EZ0 + 0.07, EZS), W, W + 0.2, M["frame"], wn))
+box("WindowE2_Mullion", (W + 0.04, (EY0 + EY1) / 2 - 0.02, EZ0), (W + 0.08, (EY0 + EY1) / 2 + 0.02, EZS + 0.55), M["frame"], wn)
+for z in (2.6, 3.6, EZS):
+    box(f"WindowE2_Transom_{z}", (W + 0.04, EY0, z - 0.02), (W + 0.08, EY1, z + 0.02), M["frame"], wn)
+box("WindowE2_Sill", (W - 0.12, EY0 - 0.08, EZ0 - 0.05), (W + 0.05, EY1 + 0.08, EZ0), M["trim"], wn)
+curtain_x("CurtainE2_N", EY1 - 0.08, EY1 + 0.42, EZS + 0.9, W - 0.03, M["curtain"], wn, folds=4, amp=0.05)
+curtain_x("CurtainE2_S", EY0 - 0.25, EY0 + 0.06, EZS + 0.9, W - 0.03, M["curtain"], wn, folds=3, amp=0.04)
+box("CurtainE2_Rod", (W - 0.14, EY0 - 0.28, EZS + 0.9), (W - 0.1, EY1 + 0.5, EZS + 0.94), M["ebony"], wn)
+
 # ---- the south window (looking over the roofs) and its curtains
 sf = slab_xz("WindowS_Frame", arch_outline(SX0, SX1, SZ0, SZS), S - 0.1, S - 0.02, M["frame"], wn)
 boolean(sf, slab_xz("cut", arch_outline(SX0 + 0.07, SX1 - 0.07, SZ0 + 0.07, SZS), S - 0.2, S + 0.05, M["frame"], wn))
@@ -300,7 +315,6 @@ for i, (zz0, zz1) in enumerate([(0.15, 0.95), (1.1, 1.9), (2.05, 2.85)]):
         box(f"Door_Panel_{i}_{j}", (xx0, S - 0.05, zz0), (xx1, S - 0.035, zz1), M["walnut"], dr, 0.006)
 sphere("Door_Knob", (DX1 - 0.12, S - 0.02, 1.05), 0.035, M["brass"], dr)
 box("Door_Escutcheon", (DX1 - 0.135, S - 0.045, 0.93), (DX1 - 0.105, S - 0.04, 1.0), M["brass"], dr)
-box("Door_Landing", (DX0 - 0.3, S - 0.9, 0), (DX1 + 0.3, S - 0.85, DZ + 0.8), M["soot"], dr)
 fl = slab_xz("Door_Fanlight", arch_outline(DX0, DX1, DZ - 0.05, DZ), S - 0.1, S - 0.07, M["frame"], dr)
 boolean(fl, slab_xz("cut", arch_outline(DX0 + 0.05, DX1 - 0.05, DZ - 0.1, DZ), S - 0.2, S, M["frame"], dr))
 for k in range(5):                                       # fanlight glazing bars, like a sunburst
@@ -310,6 +324,17 @@ for k in range(5):                                       # fanlight glazing bars
 for nm, a, b in [("L", (DX0 - 0.14, S, 0), (DX0, S + 0.035, DZ + 0.6)), ("R", (DX1, S, 0), (DX1 + 0.14, S + 0.035, DZ + 0.6)),
                  ("T", (DX0 - 0.18, S, DZ + 0.6), (DX1 + 0.18, S + 0.05, DZ + 0.72))]:
     box(f"Door_Architrave_{nm}", a, b, M["trim"], dr, 0.008)
+# the leaf, its panels and both knobs, joined and hinged on its west edge: the viewer swings it open
+# when one first walks in from the landing (exported unbaked)
+_door = [bpy.data.objects[n] for n in ["Door_Leaf", "Door_Knob", "Door_Escutcheon"] + [f"Door_Panel_{i}_{j}" for i in range(3) for j in range(2)]]
+_door.append(sphere("Door_Knob_Out", (DX1 - 0.12, S - 0.12, 1.05), 0.035, M["brass"], dr))
+for i, (zz0, zz1) in enumerate([(0.15, 0.95), (1.1, 1.9), (2.05, 2.85)]):
+    for j, (xx0, xx1) in enumerate([(DX0 + 0.1, (DX0 + DX1) / 2 - 0.05), ((DX0 + DX1) / 2 + 0.05, DX1 - 0.1)]):
+        _door.append(box(f"Door_PanelOut_{i}_{j}", (xx0, S - 0.105, zz0), (xx1, S - 0.09, zz1), M["walnut"], dr, 0.006))
+door_leaf = join("StudyDoor", _door, (DX0 + 0.01, S - 0.07, 0))
+for _c in list(door_leaf.users_collection):
+    _c.objects.unlink(door_leaf)
+C["Movables"].objects.link(door_leaf)
 
 # ================================================================= FURNITURE
 fu = C["08_Furniture"]
@@ -651,8 +676,8 @@ violin_bow("Violin_Bow", (3.72, S + 0.3, 0.57), (4.42, S + 0.74, 0.585), mv)
 framed("Portrait_Gordon", "portrait_gordon", pr, "S", 5.3, 5.62, 2.15, 2.57, border=0.03)
 framed("Portrait_Beecher", "portrait_beecher", pr, "S", 5.82, 6.14, 2.15, 2.57, border=0.03)
 
-# ---- the sideboard (east wall, south) with the gasogene and the tantalus; the Gloria Scott above
-SBY0, SBY1 = -2.1, -0.7
+# ---- the sideboard (east wall, between the two windows) with the gasogene and the tantalus; the Gloria Scott above
+SBY0, SBY1 = -0.95, 0.45            # between the corner window and the desk
 box("Sideboard", (W - 0.5, SBY0, 0.12), (W, SBY1, 0.92), M["walnut"], fu2, 0.01)
 box("Sideboard_Top", (W - 0.54, SBY0 - 0.04, 0.92), (W, SBY1 + 0.04, 0.96), M["walnut"], fu2, 0.008)
 for k in range(3):
@@ -671,7 +696,7 @@ box("Tantalus", (W - 0.42, SBY1 - 0.55, 0.96), (W - 0.1, SBY1 - 0.15, 1.0), M["w
 for k in range(3):
     lathe(f"Tantalus_Decanter_{k}", [(0, 0), (0.05, 0), (0.055, 0.12), (0.02, 0.17), (0.02, 0.2), (0.035, 0.22), (0, 0.25)], (W - 0.26, SBY1 - 0.48 + k * 0.13, 1.0), M["glass"], pr, 16)
 box("Tantalus_Bar", (W - 0.28, SBY1 - 0.55, 1.18), (W - 0.24, SBY1 - 0.15, 1.2), M["brass"], pr)
-framed("Print_GloriaScott", "gloria", pr, "E", -1.8, -0.98, 1.6, 2.22)
+framed("Print_GloriaScott", "gloria", pr, "E", -0.66, 0.16, 1.6, 2.22)
 
 # ---- the woman's photograph, propped on the desk, facing the chair
 ph = art("Desk_Photo", "woman", (5.95, 1.66, 0.8), (5.962, 1.76, 0.939), pr, FACE_W)
@@ -753,6 +778,40 @@ lathe("Hall_HatStand_Hat", [(0, 0), (0.15, 0), (0.15, 0.012), (0.09, 0.02), (0.0
 lathe("Hall_Sconce", [(0, 0), (0.04, 0), (0.07, 0.08), (0.06, 0.15), (0, 0.16)], (-3.1, HW0 + 0.12, 2.05), M["lamp_glass"], hl, 12)
 rod("Hall_Sconce_Arm", (-3.1, HW0, 2.0), (-3.1, HW0 + 0.12, 2.05), 0.01, M["brass"], hl)
 point_light("Hall_Sconce_Flame", (-3.1, HW0 + 0.12, 2.12), 22, 0.05, (1.0, 0.75, 0.45))
+
+# ---- the landing outside the study door: a gas jet, a runner, and the stair going down into the dark
+LX0, LX1, LY0, LY1, LH = -1.6, 2.8, -4.4, S - T, 3.9
+box("Landing_Floor", (0.35, LY0, -0.05), (LX1, LY1, 0), M["floor"], hl)
+box("Landing_Threshold", (DX0 - 0.02, LY1 - 0.01, -0.05), (DX1 + 0.02, S + 0.02, 0.014), M["trim"], hl, 0.004)
+box("Landing_Runner", (0.6, LY0 + 0.35, 0), (LX1 - 0.15, LY1 - 0.3, 0.008), M["rug"], hl)
+box("Landing_Ceiling", (LX0, LY0 - 0.15, LH), (LX1 + 0.15, LY1, LH + 0.1), M["ceiling"], hl)
+box("Landing_WallS", (LX0, LY0 - 0.15, -1.6), (LX1 + 0.15, LY0, LH), M["damask"], hl)
+box("Landing_WallE", (LX1, LY0, 0), (LX1 + 0.15, LY1, LH), M["damask"], hl)
+lw = box("Landing_WallN", (LX0, LY1 - 0.02, -1.6), (LX1, LY1, LH), M["damask"], hl)       # the study's wall, landing side
+boolean(lw, slab_xz("cut", arch_outline(DX0, DX1, -0.1, DZ), LY1 - 0.2, LY1 + 0.1, M["damask"], hl))
+for nm, a, b in [("L", (DX0 - 0.14, LY1 - 0.055, 0), (DX0, LY1 - 0.02, DZ + 0.6)), ("R", (DX1, LY1 - 0.055, 0), (DX1 + 0.14, LY1 - 0.02, DZ + 0.6)),
+                 ("T", (DX0 - 0.18, LY1 - 0.07, DZ + 0.6), (DX1 + 0.18, LY1 - 0.02, DZ + 0.72))]:
+    box(f"Landing_Architrave_{nm}", a, b, M["trim"], hl, 0.008)
+for nm, a, b in [("N0", (0.35, LY1 - 0.05, 0), (DX0 - 0.14, LY1 - 0.02, 0.16)), ("N1", (DX1 + 0.14, LY1 - 0.05, 0), (LX1, LY1 - 0.02, 0.16)),
+                 ("S", (0.35, LY0, 0), (LX1, LY0 + 0.03, 0.16)), ("E", (LX1 - 0.03, LY0, 0), (LX1, LY1, 0.16))]:
+    box(f"Landing_Skirting_{nm}", a, b, M["trim"], hl)
+# seventeen steps down, of which the first few show before the dark
+for k in range(1, 7):
+    box(f"Landing_Step_{k}", (0.35 - 0.27 * k, LY0, -1.6), (0.35 - 0.27 * (k - 1), LY1, -0.18 * k), M["walnut"], hl)
+    box(f"Landing_Nosing_{k}", (0.35 - 0.27 * k - 0.02, LY0, -0.18 * k - 0.025), (0.35 - 0.27 * k + 0.02, LY1, -0.18 * k), M["trim"], hl)
+box("Landing_StairDark", (LX0, LY0, -1.6), (LX0 + 0.1, LY1, LH), M["soot"], hl)
+# the banister down the open side of the stair, from a turned newel at the landing's edge
+lathe("Landing_Newel", [(0, 0), (0.06, 0), (0.06, 0.08), (0.04, 0.12), (0.035, 0.9), (0.05, 0.96), (0.03, 1.02), (0.04, 1.1), (0, 1.14)],
+      (0.38, LY1 - 0.12, 0), M["walnut"], hl, 12)
+rod("Landing_Rail", (0.38, LY1 - 0.12, 1.0), (0.35 - 0.27 * 6, LY1 - 0.12, 1.0 - 0.18 * 6 * 1.0), 0.03, M["walnut"], hl)
+for k in range(1, 7):
+    x_ = 0.35 - 0.27 * k + 0.13
+    rod(f"Landing_Baluster_{k}", (x_, LY1 - 0.12, -0.18 * k), (x_, LY1 - 0.12, 1.0 - (0.38 - x_) * 0.18 / 0.27), 0.012, M["walnut"], hl)
+# a gas jet on the east wall, turned low, and a hall chair
+lathe("Landing_Jet", [(0, 0), (0.035, 0), (0.06, 0.07), (0.05, 0.13), (0, 0.14)], (LX1 - 0.12, -3.6, 2.05), M["lamp_glass"], hl, 12)
+rod("Landing_JetArm", (LX1, -3.6, 2.0), (LX1 - 0.12, -3.6, 2.05), 0.01, M["brass"], hl)
+point_light("Landing_Jet_Flame", (LX1 - 0.12, -3.6, 2.12), 20, 0.05, (1.0, 0.75, 0.45))
+side_chair("Landing_Chair", (LX1 - 0.3, -4.0, 0), 270, hl, M["leather"])
 
 # the dining room
 RX0_, RX1_, RY0_, RY1_, RH_ = -9.4, HX0 - 0.15, -2.2, 3.3, 4.4
@@ -904,6 +963,7 @@ sphere("Exterior_Moon", tuple(MOON), 2.6, M["moon"], exc, segs=(32, 16))
 sun_light("Moon", Vector((3.2, 1.0, 0.0)) - MOON, 8.0, 0.4)
 world_light(0.006)
 area_light("Window_Sky", (W - 0.05, 2.9, 3.1), (-1, 0, 0), 5, 1.3, 4.6)
+area_light("WindowE2_Sky", (W - 0.05, (EY0 + EY1) / 2, 2.6), (-1, 0, 0), 3, 0.9, 3.4)
 area_light("WindowS_Sky", ((SX0 + SX1) / 2, S + 0.05, 2.6), (0, 1, 0), 4, 1.1, 3.4)
 area_light("Room_Fill", (3.2, 1.0, H - 0.3), (0, 0, -1), 3, 5.0, 5.0)
 area_light("Room_Fill_S", (3.2, -1.6, H - 0.3), (0, 0, -1), 2, 4.0, 4.0)

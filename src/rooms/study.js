@@ -44,7 +44,9 @@ const STATIONS = [
     caption: 'The mews by moonlight. A cat on the scullery roof keeps watch.' },
   { slug: 'portraits', label: 'The Portraits', pos: [5.72, -0.55, 2.2], at: [5.72, -2.6, 2.36], fov: 46,
     caption: 'Gordon and Beecher: framed by the doctor, ignored by the detective.' },
-  { slug: 'sideboard', label: 'The Sideboard', pos: [4.2, -1.4, 1.75], at: [6.4, -1.4, 1.6], fov: 56,
+  { slug: 'corner', label: 'The Corner Window', pos: [5.45, -1.75, 1.62], at: [18.0, -4.6, -0.6], fov: 58,
+    caption: 'Down Baker Street, toward the park. Not a cab in sight at this hour.' },
+  { slug: 'sideboard', label: 'The Sideboard', pos: [4.3, -0.25, 1.75], at: [6.4, -0.25, 1.6], fov: 56,
     caption: 'The gasogene and the tantalus, under the Gloria Scott.' },
   { slug: 'devilsfoot', label: 'The Root', pos: [1.1, 4.45, 2.2], at: [0.6, 5.2, 2.55], fov: 40,
     caption: 'The Devil’s-foot root, pressed and framed. A souvenir of Cornwall.' },
@@ -83,7 +85,8 @@ const HOTSPOTS = [
   ['settee', [3.3, -2.6, 0], [5.3, -1.7, 1.3]], ['backwindow', [3.65, -2.8, 0.75], [4.95, -2.45, 4.95], true],
   ['backwindow', [3.1, -2.6, 1.3], [5.45, -2.38, 5.3]],
   ['portraits', [5.25, -2.6, 2.1], [6.2, -2.5, 2.62]],
-  ['sideboard', [5.82, -2.15, 0], [6.4, -0.65, 1.45]], ['sideboard', [6.3, -1.85, 1.55], [6.4, -0.93, 2.27]],
+  ['sideboard', [5.82, -1.0, 0], [6.4, 0.5, 1.45]], ['sideboard', [6.3, -0.7, 1.55], [6.4, 0.22, 2.27]],
+  ['corner', [6.1, -2.35, 0.75], [6.6, -1.15, 4.95], true], ['corner', [6.15, -2.55, 0], [6.4, -1.0, 5.4]],
 ].map(([slug, mn, mx, pass = false]) => {
   const p = b(...mn), q = b(...mx);
   const box = new THREE.Box3(p.clone().min(q), p.clone().max(q));
@@ -101,10 +104,13 @@ const OBSTACLES = [
   { rect: [0.0, -2.4, 0.95, -0.7] },     // the chemistry table
   { rect: [-0.3, -2.7, 0.3, 0.12] },     // the west wall, either side of the hall door
   { rect: [-0.3, 0.88, 0.3, 5.3] },
+  { rect: [5.75, -1.05, 6.5, 0.6] },     // the sideboard, between the two east windows
+  { rect: [-0.6, -2.95, 1.22, -2.4] },    // the south wall, either side of the door to the landing
+  { rect: [1.78, -2.95, 6.7, -2.4] },
   { rect: [-2.62, 1.02, -1.38, 1.5] },   // the hall table
   { rect: [-4.2, 0.95, -3.6, 1.5] },     // the hat-stand
 ];
-const FLOOR = [[0.3, -2.3, 6.1, 4.85], [-0.4, 0.12, 0.4, 0.88], [-4.35, -0.2, -0.25, 1.3]];
+const FLOOR = [[0.3, -2.3, 6.1, 4.85], [-0.4, 0.12, 0.4, 0.88], [-4.35, -0.2, -0.25, 1.3], [1.1, -2.75, 1.9, -2.2], [0.45, -4.25, 2.65, -2.7]];
 
 // Outside: the lit windows across Baker Street, and a cat on a scullery roof in the mews.
 // The people in the windows act little scenes on a loop (src/engine/figures.js).
@@ -131,14 +137,17 @@ export default {
   name: 'The Detective’s Study',
   glb: 'study.glb',
   stations: STATIONS,
-  start: 'violin',                         // one begins seated on the settee, the violin playing
+  start: 'violin',                         // one walks in and sits on the settee, the violin playing
+  // the way in: on the landing, facing the study door; it swings open, one walks in, it swings to
+  entrance: { door: 'StudyDoor', pos: [1.5, -3.95, 1.62], at: [1.5, 0.0, 1.45], fov: 60, open: 1.45,
+    openAt: 1100, walkAt: 2200, closeAfterY: -1.2, obstacles: [{ rect: [0.7, -2.62, 1.15, -1.3] }] },
   // the quick places, slid out in a stack on the right
   anchors: ['chair', 'box', 'chemistry', 'desk'],
   hotspots: HOTSPOTS,
   obstacles: OBSTACLES,
   figures: FIGURES,
   floor: FLOOR,
-  movables: ['Violin', 'BoxLamp'],
+  movables: ['Violin', 'BoxLamp', 'StudyDoor'],
   // a candle on a tall stick by the box, lit when one comes to look at the clues (its light drawn live)
   lamps: [{ station: 'box', flame: 'BoxLamp_Flame', power: 0.42 }],
   performance: { hotspot: 'violin', station: 'violin', instrument: 'Violin', bow: 'Violin_Bow', audio: 'audio/violin.mp3' },
