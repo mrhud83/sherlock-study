@@ -83,7 +83,7 @@ function filleted(pts) {
  * and — for a seat — the turn to sit down.
  * opts: {obstacles, eye, speed, bounds: [x0, y0, x1, y1] (floor plan of the room)}
  */
-export function planWalk(from, to, { obstacles = [], eye = 1.62, speed = 0.9, bounds = null } = {}) {
+export function planWalk(from, to, { obstacles = [], eye = 1.62, speed = 1.0, bounds = null, v0 = 0 } = {}) {
   const a = [from.pos.x, -from.pos.z], c = [to.pos.x, -to.pos.z];
   const dist = Math.hypot(c[0] - a[0], c[1] - a[1]);
   const rects = obstacles.map((o) => o.rect);
@@ -93,6 +93,10 @@ export function planWalk(from, to, { obstacles = [], eye = 1.62, speed = 0.9, bo
   if (to.approach) pre = to.approach;
   else if (dist > 0.6) {
     const fx = -Math.sin(to.yaw), fy = Math.cos(to.yaw);          // floor-plan forward of the destination view
+    // only when one comes at it from in front: a run-up behind a place one has already passed would
+    // mean walking by and doubling back
+    const toward = ((c[0] - a[0]) * fx + (c[1] - a[1]) * fy) / dist;
+    if (toward > 0.25)
     for (let d = Math.min(1.2, dist * 0.6); d >= 0.35; d -= 0.15) {
       const p = [c[0] - fx * d, c[1] - fy * d];
       if (free(p) && route(p, c, obstacles).length === 2) { pre = p; break; }
@@ -105,31 +109,41 @@ export function planWalk(from, to, { obstacles = [], eye = 1.62, speed = 0.9, bo
   const curve = length > 0 ? filleted(pts) : null;
 
   // walking speed against distance: a gentle start and stop, slower round corners
-  const N = 240, OMEGA = 0.75, ACC = 0.55;
+  const N = 400, OMEGA = 0.85, ACC = 0.45;          // an unhurried start and stop
   const ts = new Float32Array(N + 1);
   if (curve) {
     const ang = [];
     for (let i = 0; i <= N; i++) { const d = curve.getTangentAt(Math.min(0.9999, i / N)); ang.push(Math.atan2(d.y, d.x)); }
     const ds = length / N;
-    for (let i = 1; i <= N; i++) {
-      const sMid = (i - 0.5) * ds;
-      const curv = Math.abs(wrap(ang[i] - ang[i - 1])) / ds;
-      const v = Math.max(0.1, Math.min(speed, OMEGA / Math.max(curv, 1e-3), Math.sqrt(2 * ACC * sMid) + 0.06, Math.sqrt(2 * ACC * (length - sMid)) + 0.06));
-      ts[i] = ts[i - 1] + ds / v;
+    // the fastest one would go at each step: walking pace, slower where the path bends
+    const cap = new Float32Array(N + 1);
+    for (let i = 0; i <= N; i++) {
+      const a0 = ang[Math.max(0, i - 2)], a1 = ang[Math.min(N, i + 2)];
+      const curv = Math.abs(wrap(a1 - a0)) / (ds * (Math.min(N, i + 2) - Math.max(0, i - 2)));
+      cap[i] = Math.max(0.12, Math.min(Math.max(speed, v0), OMEGA / Math.max(curv, 1e-3)));
     }
+    // then limit acceleration both ways, so one eases into and out of every bend: start at the pace
+    // one was already going (if this walk interrupted another), finish at a standstill
+    const v = new Float32Array(N + 1);
+    v[0] = Math.min(cap[0], Math.max(v0, 0.04));
+    for (let i = 1; i <= N; i++) v[i] = Math.min(cap[i], Math.sqrt(v[i - 1] * v[i - 1] + 2 * ACC * ds));
+    v[N] = Math.min(v[N], 0.04);
+    for (let i = N - 1; i >= 0; i--) v[i] = Math.min(v[i], Math.sqrt(v[i + 1] * v[i + 1] + 2 * ACC * ds));
+    for (let i = 1; i <= N; i++) ts[i] = ts[i - 1] + ds / Math.max(0.03, (v[i] + v[i - 1]) / 2);
   }
   const headingAt = (u) => { const d = curve.getTangentAt(Math.min(0.9999, Math.max(0.0001, u))); return Math.atan2(-d.x, d.y); };
-  const TURN = 1.3;                                              // rad/s, a person's pace
+  const TURN = 1.1;                                              // rad/s, a person's pace
   const h0 = curve ? headingAt(0) : to.yaw;
   const hEnd = curve ? headingAt(1) : to.yaw;
   // turn toward the way out first (stepping off once mostly round); turn in place if not walking
   // with a run-up, follow the path (turning toward it first); without one (a short reposition, or a
   // spot with a wall behind it), turn steadily from the old view to the new over the whole move
-  const follow = !!pre && !to.sit || (!!to.sit);
-  const lead = curve && follow ? Math.abs(wrap(h0 - from.yaw)) / TURN + 0.15 : 0;
+  const follow = !!pre || !!to.sit || dist > 1.5;      // a real walk follows the path; a step or two just turns
+  // the turn toward the way out, made while one begins (slowly) to walk
+  const lead = curve && follow ? Math.max(0.9, Math.abs(wrap(h0 - from.yaw)) / TURN + 0.3) : 0;
   const settle = !curve ? (Math.abs(wrap(to.yaw - from.yaw)) + Math.abs(to.pitch - from.pitch)) / TURN + 0.3
     : to.sit ? Math.abs(wrap(to.yaw - hEnd)) / TURN + 0.6 : 0;   // a seat: turn round and sit down
-  const walkStart = Math.max(0, lead - 0.2);
+  const walkStart = 0;                                           // set off at once, turning as one goes
   const turnAll = Math.abs(wrap(to.yaw - from.yaw)) / TURN;
   const dur = (follow ? walkStart + ts[N] + settle : Math.max(ts[N], turnAll) + 0.2) * 1000;
   return { from, to, curve, length, ts, walkStart, walkTime: ts[N], lead, settle, dur, eye, hEnd, follow,
@@ -164,9 +178,8 @@ export function stepWalk(w, view, now) {
   const u = s / w.length;
   const p = w.curve.getPointAt(Math.min(1, u));
   const left = w.length - s;
-  // eye height: up to standing height over the first metre, down to the station's over the last
-  const up = smooth(0, Math.min(1, w.length * 0.4), s), down = smooth(0, Math.min(1, w.length * 0.4), left);
-  const y = THREE.MathUtils.lerp(THREE.MathUtils.lerp(from.pos.y, w.eye, up), to.pos.y, 1 - down);
+  // eye height: from the old station's to the new one's, evenly over the whole way
+  const y = THREE.MathUtils.lerp(from.pos.y, to.pos.y, smooth(0, w.length, s));
   view.pos.set(p.x, y, -p.y);
 
   if (!w.follow) {                                 // a reposition: one smooth turn over the whole move
@@ -178,21 +191,32 @@ export function stepWalk(w, view, now) {
     if (done) { view.pos.copy(to.pos); view.yaw = to.yaw; view.pitch = to.pitch; }
     return !done;
   }
-  // heading: the way the path is going, a little ahead
-  const ahead = w.headingAt(u + 0.35 / w.length);
+  // heading: the way the path is going, a little ahead, unwrapped against the last frame's so it can
+  // never flip to the other way round (that flip was the "jump")
+  let ahead = w.headingAt(u + 0.35 / w.length);
+  if (w.lastAhead === undefined) ahead = from.yaw + wrap(ahead - from.yaw);
+  else {
+    // a head turns at a human pace however sharply the path bends: at most ~70 degrees a second
+    const dtw = Math.max(0, T - (w.lastT ?? T));
+    const step = wrap(ahead - w.lastAhead), lim = 1.2 * dtw + 1e-4;
+    ahead = w.lastAhead + Math.max(-lim, Math.min(lim, step));
+  }
+  w.lastAhead = ahead; w.lastT = T;
   // at the start, turn from where one was looking toward the way out
   const e0 = smooth(0, w.lead, T);
-  let yaw = from.yaw + wrap(ahead - from.yaw) * e0;
+  let yaw = from.yaw + (ahead - from.yaw) * e0;
   let pitch = THREE.MathUtils.lerp(from.pitch, WALK_PITCH, e0);
   // arriving: the run-up is already along the view; ease the last few degrees and the tilt over it
   const near = smooth(Math.min(1.4, w.length * 0.5), 0, left);
-  if (!to.sit) yaw = yaw + wrap(to.yaw - yaw) * near;
+  if (w.endYaw === undefined && near > 0) w.endYaw = yaw + wrap(to.yaw - yaw);   // fixed once, so it cannot flip
+  if (!to.sit && near > 0) yaw = yaw + (w.endYaw - yaw) * near;
   pitch = THREE.MathUtils.lerp(pitch, to.pitch, near);
   // a seat: once there, turn round and sit
   const tArrive = w.walkStart + w.walkTime;
   if (to.sit) {
     const e1 = smooth(tArrive - 0.2, tArrive + w.settle, T);
-    yaw = yaw + wrap(to.yaw - yaw) * e1;
+    if (w.sitYaw === undefined && e1 > 0) w.sitYaw = yaw + wrap(to.yaw - yaw);
+    if (e1 > 0) yaw = yaw + (w.sitYaw - yaw) * e1;
     pitch = THREE.MathUtils.lerp(pitch, to.pitch, e1);
     view.pos.y = THREE.MathUtils.lerp(view.pos.y, to.pos.y, e1);
   }

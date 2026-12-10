@@ -96,6 +96,15 @@ for poly in cb.data.polygons:          # the arch's own faces, inside the openin
     c_ = poly.center
     if 2.77 < c_.x < 3.63 and c_.z < 1.06 and c_.y > CBY + 0.005:
         poly.material_index = soot_i
+# and so are the inner faces of the marble surround's arch (a bright sliver of marble there reads as a hole)
+sr = bpy.data.objects["Mantel_Surround"]
+if M["soot"].name not in [sl.material.name for sl in sr.material_slots if sl.material]:
+    sr.data.materials.append(M["soot"])
+si = [sl.material.name for sl in sr.material_slots].index(M["soot"].name)
+for poly in sr.data.polygons:
+    c_ = poly.center
+    if 2.77 < c_.x < 3.63 and c_.z < 1.06 and abs(poly.normal.y) < 0.5:
+        poly.material_index = si
 box("Hearth", (MX0 - 0.15, CBY - 0.5, 0), (MX1 + 0.15, CBY - 0.12, 0.05), M["marble"], fp, 0.01)
 box("Grate_Bar", (2.88, CBY - 0.02, 0.12), (3.52, CBY + 0.02, 0.15), M["iron"], fp)
 for x in (2.9, 3.5):
@@ -297,20 +306,24 @@ for x0, x1 in ((RX0 - 0.07, RX0), (RX1, RX1 + 0.07)):
     box(f"Rug_Fringe_{x0:.2f}", (x0, RY0 + 0.02, 0), (x1, RY1 - 0.02, 0.006), M["fringe"], fu)
 
 # Thinking chair: a tall black wingback with an arched back, ear-like wings, rolled arms,
-# clawed feet, and a fringed wool throw slung over one shoulder.
+# clawed feet: tall and gothic, its back a pointed arch, tufted deep and crowned with finials.
 ch = C["05_Station_ThinkingChair"]
 CHX, CHY = 0.95, 1.9
 chair_parts = []
 chair_parts.append(soft(box("Chair_Seat", (-0.4, -0.36, 0.17), (0.4, 0.42, 0.47), M["leather"], ch, 0.05, 2), 1))
 chair_parts.append(soft(box("Chair_Cushion", (-0.31, -0.42, 0.47), (0.31, 0.3, 0.6), M["leather"], ch, 0.06, 2)))
-BACK_R, BACK_SPRING = 0.43, 1.18
-def back_top(x):
-    return BACK_SPRING + math.sqrt(max(BACK_R ** 2 - x ** 2, 0.0)) * 1.05
-back = slab_xz("Chair_Back", arch_outline(-BACK_R, BACK_R, 0.45, BACK_SPRING, 20), 0.3, 0.48, M["leather"], ch)
+BACK_R, BACK_SPRING = 0.43, 1.2
+def lancet(x):
+    """A pointed (equilateral) arch: each side an arc of radius 2R struck from the opposite spring."""
+    return BACK_SPRING + math.sqrt(max((2 * BACK_R) ** 2 - (abs(x) + BACK_R) ** 2, 0.0))
+APEX = lancet(0)
+back_outline = [(-BACK_R, 0.45), (BACK_R, 0.45)] + [(BACK_R - k * BACK_R / 16, lancet(BACK_R - k * BACK_R / 16)) for k in range(17)] \
+             + [(-k * BACK_R / 16, lancet(k * BACK_R / 16)) for k in range(1, 17)]
+back = slab_xz("Chair_Back", back_outline, 0.3, 0.48, M["leather"], ch)
 b_ = back.modifiers.new("Bevel", "BEVEL"); b_.width = 0.04; b_.segments = 3; b_.limit_method = "ANGLE"
 chair_parts.append(back)
 for sx in (-1, 1):
-    ear = [(0.42, 1.36), (0.2, 1.36), (0.0, 1.27), (-0.12, 1.1), (-0.16, 0.9), (-0.1, 0.74), (0.0, 0.66), (0.42, 0.66)]
+    ear = [(0.42, 1.66), (0.24, 1.6), (0.04, 1.44), (-0.12, 1.18), (-0.17, 0.92), (-0.1, 0.74), (0.0, 0.66), (0.42, 0.66)]
     wing = prism(f"Chair_Wing_{sx}", ear, 0.36 * sx - 0.055, 0.36 * sx + 0.055, M["leather"], ch)
     bw = wing.modifiers.new("Bevel", "BEVEL"); bw.width = 0.035; bw.segments = 3; bw.limit_method = "ANGLE"
     chair_parts.append(wing)
@@ -359,12 +372,23 @@ def draped_throw(name, x0, x1, m, c):
     sm = o.modifiers.new("Solid", "SOLIDIFY"); sm.thickness = 0.02
     hem = [(v.x, v.y, v.z) for v in [Vector(co) for co in [(x0 + (x1 - x0) * i / 30, 0.0, 0.0) for i in range(31)]]]
     return o
-TX0, TX1 = -0.27, 0.15          # between the wings (their inner faces are at x = +-0.305)
-chair_parts.append(draped_throw("Chair_Throw", TX0, TX1, M["wool"], ch))
-for k in range(26):                                     # fringe along the front hem
-    x = TX0 + 0.01 + k * (TX1 - TX0 - 0.02) / 25
-    z_hem = 0.78 - 0.06 * ((x - TX0) / (TX1 - TX0) - 0.5)
-    chair_parts.append(box(f"Chair_Fringe_{k}", (x, 0.2, z_hem - 0.11 - random.uniform(0, 0.02)), (x + 0.008, 0.215, z_hem + 0.01), M["fringe"], ch))
+# deep diamond tufting down the back, black piping round the arch, and turned finials, the tallest
+# at the point of the arch
+for row in range(9):
+    z = 0.62 + row * 0.13
+    for col in range(-3, 4):
+        x = col * 0.11 + (0.055 if row % 2 else 0)
+        if abs(x) < BACK_R - 0.06 and z < lancet(x) - 0.08:
+            chair_parts.append(sphere(f"Chair_Tuft_{row}_{col}", (x, 0.296, z), 0.011, M["ebony"], ch, segs=(8, 6)))
+for k in range(len(back_outline) - 2):
+    a_, b_ = back_outline[k + 2], back_outline[k + 3] if k + 3 < len(back_outline) else back_outline[0]
+    if a_[1] > 0.5 and b_[1] > 0.5:
+        chair_parts.append(rod(f"Chair_Piping_{k}", (a_[0], 0.292, a_[1]), (b_[0], 0.292, b_[1]), 0.012, M["ebony"], ch, segs=6))
+chair_parts.append(lathe("Chair_Finial", [(0, 0), (0.03, 0), (0.035, 0.03), (0.015, 0.06), (0.028, 0.1), (0.012, 0.14), (0.005, 0.26), (0, 0.27)],
+                         (0, 0.39, APEX - 0.04), M["ebony"], ch, 12))
+for sx in (-1, 1):
+    chair_parts.append(lathe(f"Chair_EarFinial_{sx}", [(0, 0), (0.022, 0), (0.026, 0.025), (0.01, 0.05), (0.004, 0.14), (0, 0.15)],
+                             (0.36 * sx, 0.4, 1.63), M["ebony"], ch, 10))
 chair = empty("ThinkingChair", (CHX, CHY, 0), ch)
 for p in chair_parts: p.parent = chair
 chair.rotation_euler = (0, 0, math.radians(52))     # three-quarter view, turned toward the room
@@ -399,9 +423,13 @@ for k in range(3):
     zz = 0.8 + k * 0.05
     parts.append(box(f"Desk_Books_{k}", (-0.15 + 0.01 * k, 0.24, zz), (0.14, 0.58 - 0.02 * k, zz + 0.046), BOOKS[(k * 3 + 1) % 7], dk, 0.003))
 parts.append(box("Desk_Books2", (-0.1, -0.5, 0.8), (0.16, -0.15, 0.86), BOOKS[5], dk, 0.003))
-inkwell = cyl("Desk_Inkwell", (0.2, -0.42, 0.8), 0.035, 0.06, M["ebony"], dk, 12)
-quill = cyl("Desk_Quill", (0.2, -0.42, 0.84), 0.004, 0.28, M["bone"], dk, 6, 0.012)
-quill.rotation_euler = (0.4, 0.2, 0)
+inkwell = lathe("Desk_Inkwell", [(0, 0), (0.035, 0), (0.038, 0.035), (0.016, 0.05), (0.012, 0.06), (0, 0.06)], (0.19, -0.19, 0.8), M["ebony"], dk, 14)
+quill = rod("Desk_Quill", (0.19, -0.19, 0.83), (0.12, -0.05, 1.08), 0.0035, M["bone"], dk, 0.0012, 6)
+quill.parent = None
+for k in range(10):                       # the vane, feathering off the shaft
+    t = 0.35 + k * 0.065
+    px, py, pz = 0.19 + (0.12 - 0.19) * t, -0.19 + 0.14 * t, 0.83 + 0.25 * t
+    rod(f"Desk_QuillVane_{k}", (px, py, pz), (px - 0.018, py + 0.016 - 0.004 * k, pz - 0.006), 0.0025, M["paper"], dk, 0.001, 4).parent = desk
 parts += [inkwell, quill]
 for p in parts: p.parent = desk
 side_chair("DeskChair", (5.08, 1.45, 0), 90, dk)    # faces the desk
@@ -412,12 +440,8 @@ gl = box("GameLetter", (LETTER[0] - 0.1485, LETTER[1] - 0.105, 0.8), (LETTER[0] 
 gl["atlas_rot"] = 1          # read from the chair: the top of the page points away (+x)
 face_material(gl, M["letter"], FACE_UP)
 # a candle at the desk's far corner
-CX, CY = 5.42, 0.95
-lathe("Desk_Candlestick", [(0, 0), (0.05, 0), (0.05, 0.012), (0.012, 0.03), (0.01, 0.1), (0.025, 0.11), (0, 0.115)], (CX, CY, 0.8), M["brass"], dk, 14)
-cyl("Desk_Candle", (CX, CY, 0.915), 0.011, 0.12, M["china"], dk, 10)
-cyl("Desk_CandleWick", (CX, CY, 1.035), 0.0015, 0.008, M["soot"], dk, 6)
-flame_tongue("Desk_CandleFlame", (CX, CY, 1.038), 0.036, 0.0075, dk)
-point_light("Desk_Candle_Light", (CX, CY, 1.06), 12, 0.012, (1.0, 0.72, 0.4))
+# a candle under a glass hurricane shade at the back of the desk, by the wall side
+hurricane_candle("Desk_Candle", (5.91, 1.1, 0.8), dk, 12)
 table_lamp("Desk_Lamp", (5.9, 1.96, 0.8), dk, 30, scale=0.85)        # an oil lamp at the far corner
 empty("GAME_LETTER", (LETTER[0], LETTER[1], 0.8016), dk)["size"] = [0.297, 0.21]
 
@@ -475,19 +499,39 @@ for i, (x, y) in enumerate([(CT[0] + 0.06, CT[1] + 0.06), (CT[2] - 0.06, CT[1] +
     turned_leg(f"ChemTable_Leg_{i}", (x, y, 0), 0.8, M["walnut"], fu2)
 for k, (x, y, r_) in enumerate([(0.45, -1.1, 0.06), (0.2, -0.95, 0.03), (0.6, -1.9, 0.045)]):   # acid scars
     cyl(f"ChemTable_Stain_{k}", (x, y, 0.8401), r_, 0.001, M["soot"], pr, 16)
-def flask(name, loc, rb, neck, c, tilt=None):
-    o = lathe(name, [(0, 0), (rb * 0.6, 0), (rb, rb * 0.6), (rb * 0.9, rb * 1.3), (0.018, rb * 1.9), (0.016, rb * 1.9 + neck), (0.02, rb * 1.9 + neck + 0.01), (0, rb * 1.9 + neck + 0.01)], loc, M["glass"], c, 18)
-    if tilt: o.rotation_euler = tilt
-    return o
-flask("Chem_Flask_0", (0.3, -1.95, 0.84), 0.07, 0.12, pr)
-flask("Chem_Flask_1", (0.55, -1.6, 0.84), 0.05, 0.16, pr)
-rt = lathe("Chem_Retort", [(0, 0), (0.07, 0.02), (0.09, 0.08), (0.07, 0.15), (0.03, 0.18), (0, 0.18)], (0.35, -1.35, 0.84), M["glass"], pr, 18)
-spout = cyl("Chem_Retort_Spout", (0.37, -1.35, 1.0), 0.015, 0.32, M["glass"], pr, 8, 0.008)
-spout.rotation_euler = (0, math.radians(70), 0)
-box("Chem_Rack", (0.15, -1.15, 0.84), (0.6, -1.05, 0.9), M["walnut"], pr, 0.004)
-for k in range(6):
-    cyl(f"Chem_Tube_{k}", (0.19 + k * 0.075, -1.1, 0.86), 0.011, 0.16, M["glass"], pr, 8)
-lathe("Chem_Burner", [(0, 0), (0.04, 0), (0.04, 0.01), (0.012, 0.02), (0.01, 0.14), (0, 0.14)], (0.62, -1.3, 0.84), M["brass"], pr, 12)
+# a retort on its stand over a spirit lamp, its neck running down to a receiver; a rack of stoppered
+# vials of this and that; a beaker with its stirring rod; a mortar and pestle; an open notebook
+TZ = 0.84
+box("Chem_StandBase", (0.33, -1.76, TZ), (0.53, -1.6, TZ + 0.014), M["iron"], pr, 0.003)
+rod("Chem_StandRod", (0.36, -1.68, TZ + 0.014), (0.36, -1.68, TZ + 0.62), 0.006, M["iron"], pr)
+lathe("Chem_StandRing", [(0.058, -0.004), (0.066, -0.004), (0.066, 0.004), (0.058, 0.004)], (0.46, -1.5, TZ + 0.2), M["iron"], pr, 24)
+rod("Chem_StandArm", (0.36, -1.68, TZ + 0.2), (0.43, -1.55, TZ + 0.2), 0.005, M["iron"], pr)
+lathe("Chem_SpiritLamp", [(0, 0), (0.04, 0), (0.045, 0.03), (0.03, 0.06), (0.012, 0.07), (0.012, 0.085), (0, 0.085)], (0.46, -1.5, TZ), M["glass"], pr, 16)
+cyl("Chem_SpiritBrass", (0.46, -1.5, TZ + 0.07), 0.014, 0.02, M["brass"], pr, 10)
+flame_tongue("Chem_SpiritFlame", (0.46, -1.5, TZ + 0.092), 0.04, 0.008, pr)
+point_light("Chem_SpiritLight", (0.46, -1.5, TZ + 0.11), 4, 0.01, (0.85, 0.9, 1.0))
+sphere("Chem_Retort", (0.46, -1.5, TZ + 0.26), 0.062, M["glass"], pr)
+sphere("Chem_RetortLiquor", (0.46, -1.5, TZ + 0.235), 0.045, M["log"], pr, (1, 1, 0.55))
+rod("Chem_RetortNeck", (0.47, -1.46, TZ + 0.31), (0.56, -1.05, TZ + 0.17), 0.016, M["glass"], pr, 0.007)
+lathe("Chem_Receiver", [(0, 0), (0.03, 0), (0.05, 0.03), (0.045, 0.07), (0.016, 0.1), (0.014, 0.14), (0, 0.14)], (0.57, -1.02, TZ), M["glass"], pr, 18)
+cyl("Chem_ReceiverDraught", (0.57, -1.02, TZ + 0.004), 0.04, 0.035, M["log"], pr, 14)
+box("Chem_Rack", (0.12, -2.24, TZ), (0.27, -1.86, TZ + 0.02), M["walnut"], pr, 0.003)
+box("Chem_RackTop", (0.12, -2.24, TZ + 0.09), (0.27, -1.86, TZ + 0.105), M["walnut"], pr, 0.003)
+for e_ in (-2.23, -1.88):
+    box(f"Chem_RackEnd_{e_}", (0.12, e_ - 0.01, TZ), (0.27, e_ + 0.01, TZ + 0.105), M["walnut"], pr)
+for k in range(8):
+    y = -2.2 + k * 0.042
+    cyl(f"Chem_Vial_{k}", (0.195, y, TZ + 0.022), 0.01, 0.16, M["glass"], pr, 10)
+    cyl(f"Chem_VialLiquor_{k}", (0.195, y, TZ + 0.025), 0.0078, 0.03 + 0.012 * ((k * 5) % 7), BOOKS[(k * 3) % 5], pr, 8)
+    if k % 3 != 1:
+        cyl(f"Chem_VialCork_{k}", (0.195, y, TZ + 0.175), 0.0085, 0.018, M["walnut"], pr, 8)
+lathe("Chem_Beaker", [(0, 0), (0.036, 0), (0.036, 0.09), (0.04, 0.095), (0, 0.095)], (0.66, -1.32, TZ), M["glass"], pr, 18)
+cyl("Chem_BeakerLiquor", (0.66, -1.32, TZ + 0.003), 0.032, 0.045, BOOKS[1], pr, 14)
+rod("Chem_StirringRod", (0.655, -1.33, TZ + 0.01), (0.69, -1.29, TZ + 0.16), 0.003, M["glass"], pr)
+lathe("Chem_Mortar", [(0, 0), (0.05, 0), (0.06, 0.04), (0.055, 0.05), (0.045, 0.02), (0, 0.015)], (0.6, -2.1, TZ), M["china"], pr, 18)
+rod("Chem_Pestle", (0.6, -2.09, TZ + 0.02), (0.66, -2.02, TZ + 0.12), 0.01, M["china"], pr, 0.014)
+for k, (y0_, y1_) in enumerate([(-0.98, -0.84), (-0.84, -0.7)]):
+    box(f"Chem_Notebook_{k}", (0.5, y0_, TZ), (0.72, y1_ - 0.004, TZ + 0.006 + 0.002 * k), M["note"], pr)
 lathe("Chem_Stool", [(0, 0), (0.17, 0), (0.17, 0.035), (0, 0.035)], (1.05, -1.45, 0.72), M["walnut"], fu2, 20)
 stool_feet = []
 for k in range(3):
@@ -497,13 +541,15 @@ for k in range(3):
     stool_feet.append(Vector(foot) * 0.7 + Vector(top) * 0.3)
 for k in range(3):
     rod(f"Chem_Stool_Ring_{k}", stool_feet[k], stool_feet[(k + 1) % 3], 0.007, M["walnut"], fu2)
-for k, (x, z, h) in enumerate([(0.08, 1.2, 0.03)]):
-    box("Chem_Shelf", (0, -2.3, 1.25), (0.22, -0.8, 1.28), M["walnut"], fu2)
-for k in range(7):
-    y = -2.2 + k * 0.2
-    lathe(f"Chem_Bottle_{k}", [(0, 0), (0.035, 0), (0.035, 0.09 + 0.03 * (k % 3)), (0.012, 0.12 + 0.03 * (k % 3)), (0.012, 0.15 + 0.03 * (k % 3)), (0, 0.15 + 0.03 * (k % 3))],
-          (0.1, y, 1.28), BOOKS[k % 3] if k % 2 else M["glass"], pr, 12)
-art("Wall_VR", "vr", (0.0, -2.05, 1.62), (0.0012, -1.0, 2.27), pr, FACE_E, frame=M["plaster"], art_mat=M["art_plaster"])
+box("Chem_Shelf", (0, -2.3, 1.25), (0.22, -0.8, 1.28), M["walnut"], fu2)
+for k in range(7):   # reagent bottles: glass, their contents, a stopper and a paper label
+    y = -2.18 + k * 0.2
+    h_ = 0.1 + 0.03 * (k % 3)
+    lathe(f"Chem_Bottle_{k}", [(0, 0), (0.035, 0), (0.035, h_), (0.014, h_ + 0.03), (0.013, h_ + 0.045), (0, h_ + 0.045)], (0.1, y, 1.28), M["glass"], pr, 14)
+    cyl(f"Chem_BottleLiquor_{k}", (0.1, y, 1.283), 0.031, h_ * (0.45 + 0.1 * (k % 4)), BOOKS[(k * 2) % 5], pr, 12)
+    lathe(f"Chem_Stopper_{k}", [(0, 0), (0.011, 0), (0.016, 0.012), (0, 0.02)], (0.1, y, 1.28 + h_ + 0.045), M["glass"], pr, 10)
+    box(f"Chem_Label_{k}", (0.134, y - 0.02, 1.3), (0.137, y + 0.02, 1.33), M["note"], pr)
+framed("Chart_Chem", "chemplate", pr, "W", -2.02, -0.98, 1.56, 2.36)
 
 # ---- the moor, on the west wall above the chair
 framed("Map_Dartmoor", "dartmoor", pr, "W", 0.1, 0.98, 1.75, 2.39)
@@ -553,12 +599,11 @@ for sx, x in ((-1, SOX0 + 0.12), (1, SOX1 - 0.12)):
     box(f"Settee_ArmPanel_{sx}", (x - 0.1, S + 0.1, 0.2), (x + 0.1, S + 0.88, 0.62), M["fleur"], fu2, 0.03)
 for i, (x, y) in enumerate([(SOX0 + 0.1, S + 0.12), (SOX1 - 0.1, S + 0.12), (SOX0 + 0.1, S + 0.84), (SOX1 - 0.1, S + 0.84)]):
     lathe(f"Settee_Leg_{i}", [(0, 0), (0.025, 0), (0.035, 0.08), (0.03, 0.2), (0, 0.22)], (x, y, 0), M["ebony"], fu2, 12)
-# the violin and bow are exported whole (unbaked) so they can be picked up and played; so are the hands
+# the violin and bow are exported whole (unbaked): taken up when he plays, laid back after
 mv = C["Movables"]
 violin("Violin", (4.1, S + 0.52, 0.575), (math.radians(2), math.radians(-6), math.radians(-78)), mv)
 violin_bow("Violin_Bow", (3.72, S + 0.3, 0.57), (4.42, S + 0.74, 0.585), mv)
-for side in ("L", "R"):
-    hand(f"Hand_{side}", side, mv).location = (4.5, S + 0.5, -2.0)      # out of sight until wanted
+
 
 # ---- General Gordon and Henry Ward Beecher, on the south wall beside the window
 framed("Portrait_Gordon", "portrait_gordon", pr, "S", 5.3, 5.62, 2.15, 2.57, border=0.03)
@@ -689,10 +734,10 @@ sphere("Exterior_Moon", tuple(MOON), 2.6, M["moon"], exc, segs=(32, 16))
 # A quarter past four in the morning: the lamps and the fire light the room; the moon, low in the
 # south-west, comes in at the side window and lights the far side of Baker Street.
 sun_light("Moon", Vector((3.2, 1.0, 0.0)) - MOON, 8.0, 0.4)
-world_light(0.012)
+world_light(0.006)
 area_light("Window_Sky", (W - 0.05, 2.9, 3.1), (-1, 0, 0), 5, 1.3, 4.6)
 area_light("WindowS_Sky", ((SX0 + SX1) / 2, S + 0.05, 2.6), (0, 1, 0), 4, 1.1, 3.4)
-area_light("Room_Fill", (3.2, 1.0, H - 0.3), (0, 0, -1), 12, 5.0, 5.0)
-area_light("Room_Fill_S", (3.2, -1.6, H - 0.3), (0, 0, -1), 8, 4.0, 4.0)
+area_light("Room_Fill", (3.2, 1.0, H - 0.3), (0, 0, -1), 3, 5.0, 5.0)
+area_light("Room_Fill_S", (3.2, -1.6, H - 0.3), (0, 0, -1), 2, 4.0, 4.0)
 
 finish(OUT)

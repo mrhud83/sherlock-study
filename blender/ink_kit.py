@@ -431,39 +431,76 @@ def table_lamp(name, loc, c, power=35, scale=1.0):
     point_light(f"{name}_Bulb", (x, y, z + 0.31 * k), power, 0.02)
 
 
+def hurricane_candle(name, loc, c, power=12):
+    """A candle under a glass hurricane shade, as stood on writing desks: a brass dish and socket,
+    the candle, and a tall bellied glass chimney round the flame (drawn by its rim)."""
+    x, y, z = loc
+    lathe(f"{name}_Dish", [(0, 0), (0.075, 0), (0.08, 0.012), (0.07, 0.016), (0.03, 0.02), (0.026, 0.05), (0.034, 0.056), (0, 0.056)], (x, y, z), M["brass"], c, 20)
+    cyl(f"{name}_Candle", (x, y, z + 0.056), 0.012, 0.11, M["china"], c, 12)
+    cyl(f"{name}_Wick", (x, y, z + 0.166), 0.0015, 0.008, M["soot"], c, 6)
+    flame_tongue(f"{name}_Flame", (x, y, z + 0.169), 0.034, 0.0075, c)
+    lathe(f"{name}_Shade", [(0.05, 0.018), (0.056, 0.05), (0.068, 0.12), (0.06, 0.19), (0.042, 0.25), (0.04, 0.29), (0.039, 0.29)], (x, y, z), M["glass"], c, 24)
+    point_light(f"{name}_Light", (x, y, z + 0.19), power, 0.012, (1.0, 0.72, 0.4))
+
+
 def skull(name, loc, rot, c):
-    """A human skull, a little smaller than life, facing -Y: domed cranium, brow, deep orbits, the
-    nasal aperture, cheekbones, the upper teeth, and a hinged jaw with its own teeth."""
-    P = []
-    bone, hole = M["bone"], M["soot"]
-    P.append(sphere(f"{name}_Cranium", (0, 0.012, 0.085), 0.072, bone, c, (0.78, 1.02, 0.86), segs=(28, 18)))
-    P.append(sphere(f"{name}_Brow", (0, -0.046, 0.081), 0.05, bone, c, (0.96, 0.4, 0.22)))      # the brow overhangs the orbits
-    P.append(sphere(f"{name}_Face", (0, -0.036, 0.045), 0.045, bone, c, (0.9, 0.62, 0.72)))
+    """A human skull, a little under life size, facing -Y, sculpted from metaballs so the cranium,
+    brow, cheekbones and upper jaw flow into one another, with the orbits, nasal aperture and
+    temporal hollows carved out by negative balls; then a separate jaw and two rows of teeth."""
+    mb = bpy.data.metaballs.new(f"{name}_mb")
+    mb.resolution = 0.003
+    mb.render_resolution = 0.003
+    mb.threshold = 0.6
+    def ell(co, half, r=None, neg=False, stiff=2.0):
+        # half: the half-extents wanted; a metaball's surface sits at ~0.57 x radius x size
+        m = max(half)
+        e = mb.elements.new(type="ELLIPSOID")
+        e.co = co; e.radius = m / 0.57
+        e.size_x, e.size_y, e.size_z = (h / m for h in half)
+        e.use_negative = neg; e.stiffness = stiff
+        return e
+    # proportions of a real skull, a little under life: 13 cm wide, 17 long, 12 high in the vault
+    ell((0, 0.022, 0.088), (0.064, 0.084, 0.058))                # the vault
+    ell((0, -0.03, 0.078), (0.056, 0.04, 0.045))                 # the forehead, rounding forward
+    ell((0, -0.056, 0.07), (0.05, 0.014, 0.011), stiff=3.0)      # the brow ridge over the orbits
+    ell((0, -0.046, 0.046), (0.046, 0.03, 0.03))                 # the face
     for sx in (-1, 1):
-        # the orbits: sunk into the face under the brow, not standing proud of it
-        P.append(sphere(f"{name}_Orbit_{sx}", (0.023 * sx, -0.058, 0.061), 0.016, hole, c, (1.0, 0.3, 0.92)))
-        P.append(sphere(f"{name}_OrbitRim_{sx}", (0.026 * sx, -0.055, 0.047), 0.012, bone, c, (1.4, 0.6, 0.5)))
-        P.append(sphere(f"{name}_Cheek_{sx}", (0.042 * sx, -0.04, 0.045), 0.016, bone, c, (1.0, 1.3, 0.75)))
-        P.append(rod(f"{name}_Arch_{sx}", (0.044 * sx, -0.035, 0.045), (0.05 * sx, 0.01, 0.05), 0.008, bone, c))
-        P.append(sphere(f"{name}_Temple_{sx}", (0.052 * sx, 0.0, 0.07), 0.02, hole, c, (0.3, 1.2, 0.9)))
-    P.append(slab_xz(f"{name}_Nose", [(-0.008, 0.043), (0.008, 0.043), (0.0, 0.027)], -0.066, -0.05, hole, c))      # the nasal aperture
-    P.append(box(f"{name}_Maxilla", (-0.026, -0.072, 0.014), (0.026, -0.04, 0.028), bone, c, 0.006))
-    for k in range(8):                                     # upper teeth along a gentle arc
+        ell((0.044 * sx, -0.048, 0.044), (0.015, 0.018, 0.012))  # cheekbones
+        ell((0.054 * sx, -0.018, 0.044), (0.007, 0.022, 0.007))  # zygomatic arches, close to the head
+    ell((0, -0.062, 0.022), (0.028, 0.02, 0.015))                # the upper jaw
+    # the mandible: chin, body, angle and ramus on each side up to the hinge
+    ell((0, -0.07, -0.002), (0.02, 0.012, 0.012))
+    for sx in (-1, 1):
+        ell((0.03 * sx, -0.055, 0.0), (0.011, 0.02, 0.01))
+        ell((0.042 * sx, -0.022, 0.004), (0.009, 0.016, 0.011))
+        ell((0.046 * sx, -0.006, 0.026), (0.007, 0.01, 0.02))
+    # carved: deep orbits under the brow, the nasal aperture, the temples, and the mouth
+    for sx in (-1, 1):
+        ell((0.025 * sx, -0.074, 0.056), (0.021, 0.032, 0.02), neg=True, stiff=4.5)
+        ell((0.064 * sx, 0.0, 0.068), (0.008, 0.026, 0.018), neg=True)
+    ell((0, -0.077, 0.033), (0.011, 0.03, 0.016), neg=True, stiff=4.5)
+    ell((0, -0.07, 0.011), (0.022, 0.02, 0.005), neg=True, stiff=3.0)
+    ob = bpy.data.objects.new(f"{name}_Cranium", mb)
+    c.objects.link(ob)
+    bpy.context.view_layer.update()
+    bpy.ops.object.select_all(action="DESELECT")
+    ob.select_set(True); bpy.context.view_layer.objects.active = ob
+    bpy.ops.object.convert(target="MESH")
+    cr = bpy.context.view_layer.objects.active
+    cr.data.materials.clear(); cr.data.materials.append(M["bone"])
+    for p_ in cr.data.polygons: p_.use_smooth = True
+    P = [cr]
+    for sx in (-1, 1):   # the dark inside of each orbit, set well back in the socket
+        P.append(sphere(f"{name}_OrbitDark_{sx}", (0.025 * sx, -0.05, 0.056), 0.016, M["ebony"], c, (1.0, 0.45, 0.85)))
+    P.append(sphere(f"{name}_NoseDark", (0, -0.054, 0.034), 0.009, M["ebony"], c, (1.0, 0.7, 1.5)))
+    for k in range(8):                                     # upper teeth along the front of the jaw
         a = (k - 3.5) / 3.5
-        tx, ty = a * 0.022, -0.072 + 0.007 * a * a
-        P.append(box(f"{name}_ToothU_{k}", (tx - 0.0024, ty - 0.003, 0.005), (tx + 0.0024, ty + 0.002, 0.0145), M["paper"], c))
-    P.append(box(f"{name}_Mouth", (-0.024, -0.068, 0.0), (0.024, -0.05, 0.016), hole, c))
-    # the mandible: a U of bone from chin back to the angles, then up the rami to the hinge
-    chin = Vector((0, -0.07, -0.006))
-    for sx in (-1, 1):
-        ang = Vector((0.04 * sx, -0.012, -0.004))
-        P.append(rod(f"{name}_JawBody_{sx}", chin, ang, 0.007, bone, c))
-        P.append(rod(f"{name}_Ramus_{sx}", ang, (0.045 * sx, 0.002, 0.04), 0.0065, bone, c))
-    P.append(sphere(f"{name}_Chin", tuple(chin), 0.012, bone, c, (1.4, 1.0, 0.9)))
-    for k in range(6):
-        a = (k - 2.5) / 2.5
-        tx, ty = a * 0.018, -0.066 + 0.008 * a * a
-        P.append(box(f"{name}_ToothL_{k}", (tx - 0.0022, ty - 0.002, 0.0), (tx + 0.0022, ty + 0.003, 0.009), M["paper"], c))
+        tx, ty = a * 0.02, -0.078 + 0.012 * a * a
+        P.append(box(f"{name}_ToothU_{k}", (tx - 0.0022, ty - 0.002, 0.011), (tx + 0.0022, ty + 0.004, 0.02), M["paper"], c))
+    for k in range(8):
+        a = (k - 3.5) / 3.5
+        tx, ty = a * 0.018, -0.075 + 0.012 * a * a
+        P.append(box(f"{name}_ToothL_{k}", (tx - 0.002, ty - 0.002, 0.002), (tx + 0.002, ty + 0.004, 0.0105), M["paper"], c))
     o = join(name, P, (0, 0, 0))
     o.location = Vector(loc)
     o.rotation_euler = rot

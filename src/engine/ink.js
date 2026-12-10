@@ -5,7 +5,7 @@
 //    bend and taper, laid in world space on the surface's dominant plane but always spaced a
 //    few *pixels* apart (two power-of-two spacings cross-faded), so it neither shimmers nor
 //    turns to moire at a distance. Light tones get sparse, gappy strokes; darker tones add
-//    crossing layers; the darkest go solid. Patterns and decals are inked on top. The fire is
+//    crossing layers; the darkest are densely crossed but never solid. Patterns and decals are inked on top. The fire is
 //    the only colour: flat cel-shaded bands that hop between stop-motion poses.
 //  * createInkPipeline(): post pass that draws outlines wherever depth, surface orientation
 //    or material changes, then lays paper grain over everything.
@@ -134,7 +134,10 @@ export function createInkMaterial({ lightmap, lightScale = 1, patterns, decals, 
     const outdoor = ink.w.oneMinus();
     const exposure = inkParams.exposure.mul(mix(float(1), inkParams.outdoorExposure, outdoor));
     const shade = clamp(light.mul(exposure), 0, 1).pow(mix(inkParams.gamma, inkParams.outdoorGamma, outdoor));
-    const value = albedo.mul(shade).toVar();
+    // indoors, the light of lamps and fire at table height fades toward the high ceiling: the upper
+    // walls and ceiling sink into hatching (positionWorld.y is height in metres)
+    const falloff = mix(float(1), float(1).sub(smoothstep(2.2, 7.0, positionWorld.y).mul(0.45)), ink.w);
+    const value = albedo.mul(shade).mul(falloff).toVar();
     // the sky dome: drawn by direction, not position — darkest overhead, paler toward the
     // horizon, and a glow of pale paper round the moon
     const isSky = is(PAT.SKY);
@@ -144,12 +147,11 @@ export function createInkMaterial({ lightmap, lightScale = 1, patterns, decals, 
     const glow = smoothstep(0.82, 0.997, dot(sdir, inkParams.moonDir.normalize()));
     const skyTone = mix(inkParams.skyHorizon, inkParams.skyZenith, smoothstep(0.0, 0.7, elev)).add(glow.mul(inkParams.moonGlow));
     value.assign(select(isSky, clamp(skyTone, 0, 1), value));
-    value.assign(select(is(PAT.SOOT), float(0), value));
+    value.assign(select(is(PAT.SOOT), float(0.02), value));
     // labelled art (spines, pictures, signs) keeps its own drawing legible: hatch it lightly
-    // Only truly black stuff (ebony, soot, glass at night) goes solid; everything else, however deep
-    // in shadow, stays dense cross-hatching so its form still reads.
-    // (out of doors, at night, shadow may go all the way to black: that is where the drama is)
-    const deepest = max(mix(float(0.905), float(1.0), smoothstep(0.16, 0.06, albedo)), outdoor);
+    // Nothing goes solid black. As in Gorey's plates, the darkest things are the most densely crossed
+    // lines, with paper still showing between them; black stuff (ebony, soot) is only a little denser.
+    const deepest = mix(float(0.905), float(0.94), smoothstep(0.16, 0.04, albedo));
     const dark = clamp(float(0.94).sub(value).div(0.86), 0, 1).min(deepest).mul(select(is(PAT.ATLAS), 0.45, 1.0)).toVar();
 
     // ---- hatch plane: world coordinates on the dominant axis of the surface normal
@@ -179,15 +181,20 @@ export function createInkMaterial({ lightmap, lightScale = 1, patterns, decals, 
     const half = vec2(d0.y.negate(), d0.x);
 
     const pres1 = smoothstep(0.03, 0.32, dark), pres2 = smoothstep(0.3, 0.56, dark);
-    const pres3 = smoothstep(0.52, 0.76, dark), pres4 = smoothstep(0.72, 0.9, dark);
+    const pres3 = smoothstep(0.52, 0.76, dark), pres4 = smoothstep(0.72, 0.9, dark), pres5 = smoothstep(0.86, 0.94, dark);
     const hatchAt = (sp) => {
       const L1 = strokes(q, d0, sp, fp, pres1, dark.mul(0.1).add(0.12), 1);
-      const L2 = strokes(q, d1, sp.mul(1.07), fp, pres2, float(0.14), 2);
-      const L3 = strokes(q, d2, sp.mul(0.94), fp, pres3, float(0.14), 3);
-      const L4 = strokes(q.add(half.mul(sp.mul(0.5))), d0, sp, fp, pres4, float(0.16), 4);
-      return L1.oneMinus().mul(L2.oneMinus()).mul(L3.oneMinus()).mul(L4.oneMinus()).oneMinus();
+      // in the deepest shadow the pen presses harder: strokes thicken, so it is dark but never solid
+      const heavy = pres5.mul(0.9).add(1.0);
+      const L2 = strokes(q, d1, sp.mul(1.07), fp, pres2, heavy.mul(0.14), 2);
+      const L3 = strokes(q, d2, sp.mul(0.94), fp, pres3, heavy.mul(0.14), 3);
+      const L4 = strokes(q.add(half.mul(sp.mul(0.5))), d0, sp, fp, pres4, heavy.mul(0.16), 4);
+      // the deepest shadow: one more crossing, the other diagonal, still with paper between
+      const a3 = a0.sub(0.75);
+      const L5 = strokes(q, vec2(cos(a3), sin(a3)), sp.mul(1.03), fp, pres5, heavy.mul(0.15), 5);
+      return L1.oneMinus().mul(L2.oneMinus()).mul(L3.oneMinus()).mul(L4.oneMinus()).mul(L5.oneMinus()).oneMinus();
     };
-    const hatch = max(mix(hatchAt(sp0), hatchAt(sp1), fade), smoothstep(0.9, 0.985, dark)).toVar();
+    const hatch = mix(hatchAt(sp0), hatchAt(sp1), fade).toVar();
 
     // ---- patterns and decals (ink coverage 0..1)
     const pat = texture(patterns, uv0.div(0.4)).x.oneMinus().mul(select(is(PAT.DAMASK), 1.0, 0.0))

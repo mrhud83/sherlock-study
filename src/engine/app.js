@@ -161,7 +161,7 @@ export async function start(room) {
     } else {
       const approach = s.approach ? s.approach : null;
       walk = planWalk(from, { pos: s.position, yaw: s.yaw, pitch: s.pitch, sit: !!s.sit, approach },
-        { obstacles: room.obstacles, eye: room.eye, bounds: room.bounds });
+        { obstacles: room.obstacles, eye: room.eye, bounds: room.bounds, v0: walk ? speedNow : 0 });
       walk.fromFov = fromFov;
       view.yaw = from.yaw; view.pitch = from.pitch;
     }
@@ -328,7 +328,7 @@ export async function start(room) {
   resize();
 
   const figures = createFigures(gltf.scene, room.figures ?? []);
-  const perf = room.performance ? createPerformance({ root: gltf.scene, camera, view, look, names: room.performance }) : null;
+  const perf = room.performance ? createPerformance({ root: gltf.scene, names: room.performance, base: BASE }) : null;
   let leaving = false, pendingPerformance = false;
 
   const startAt = bySlug[location.hash.slice(1)] ?? 0;
@@ -336,6 +336,8 @@ export async function start(room) {
   if (startAt === 0 && room.intro) intro = { t0: performance.now() + room.intro.delay, ...room.intro };
 
   let last = performance.now();
+  let speedNow = 0;
+  const lastPos = new THREE.Vector3();
   const ease = (x) => (x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2);
   renderLoop = (now) => {
     const dt = Math.min(0.1, (now - last) / 1000); last = now;
@@ -359,6 +361,9 @@ export async function start(room) {
       look.yaw = intro.amplitude * Math.sin(2 * Math.PI * ease(k));
       if (k >= 1) { look.yaw = 0; intro = null; }
     }
+    // how fast the eye is moving over the floor (so a new walk can carry on at the same pace)
+    speedNow = dt > 0 ? Math.hypot(view.pos.x - lastPos.x, view.pos.z - lastPos.z) / dt : 0;
+    lastPos.copy(view.pos);
     figures.update(now / 1000);
     // no idle sway: a still camera keeps the pen strokes still
     camera.position.copy(view.pos);

@@ -163,14 +163,17 @@ Each material carries `ink_albedo` (paper 1 … ink 0) and `ink_pattern`, a patt
   already facing the thing and never turn just before landing. Where a wall leaves no room for a run-up
   (the overview), the move is one steady turn from start to finish. Seats (the violin on the settee) end with a
   turn to sit down.
-- **The violin** (`src/engine/performance.js`, `music.js`): press it and you sit on the settee facing the fire.
-  Two hands reach over, pick up the violin and bow, and lift the violin to the chin. It plays an original air in
-  D minor, synthesised in the browser (no recordings), with the bow arm following each note. Going anywhere else
-  puts it back.
+- **The violin** (`src/engine/performance.js`): press it and you sit on the settee facing the fire; the violin
+  and bow leave the cushion and it plays. It plays `public/audio/violin.mp3` if present; otherwise a synthesised
+  stand-in (`music.js`). Going anywhere else lays it back.
 - **Flames** (the fire, the candle, the lamps, the gas jets): each carries its own base and height in its UVs, so
   the same stop-motion animation works at any size.
-- **Glass** (lamp chimneys, the bell jar, lanterns) is drawn as an engraver draws it, by its rim only, so flames
-  show through. **Soot** is always solid black, which keeps the firebox clean behind the fire.
+- **Glass** (lamp chimneys, the bell jar, lanterns, the chemistry glassware) is drawn as an engraver draws it, by
+  its rim only, so flames show through.
+- **No solid black:** as in Gorey's plates, the darkest things are the most densely crossed lines, up to five
+  families, with the pen pressing harder, and paper still showing between them.
+- **Height fall-off:** indoors, the upper walls and the ceiling, far from lamps and fire at table height, sink
+  into hatching.
 - **Tone:** separate tone curves indoors (`gamma`) and out (`outdoorGamma`, `outdoorExposure`) deepen the
   shadows while keeping lamp pools, lit windows and moonlight bright. Only truly black materials go solid;
   everything else stays cross-hatched, so its form reads even in deep shadow.

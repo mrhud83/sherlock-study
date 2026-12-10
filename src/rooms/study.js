@@ -33,13 +33,13 @@ const STATIONS = [
   { slug: 'clock', label: 'The Clock', pos: [2.65, -1.05, 1.75], at: [2.65, -2.6, 1.65], fov: 50,
     caption: 'The clock stopped at a quarter past four, and nobody has since been permitted to wind it.' },
   { slug: 'chemistry', label: 'The Chemical Corner', pos: [1.95, -1.5, 1.75], at: [0, -1.5, 1.45], fov: 56,
-    caption: 'The chemical corner, scarred with acid. The V.R. above was done in bullet-pocks, on a day when there was nothing to do.' },
+    caption: 'The chemical corner: a retort over the spirit lamp, a rack of vials, and the plate he works from — his researches into the coal-tar derivatives.' },
   { slug: 'moor', label: 'The Moor', pos: [1.95, 0.54, 1.95], at: [0, 0.54, 2.07], fov: 44,
     caption: 'The moor, with the Grimpen Mire marked plain, and in pencil: the footprints of a gigantic hound.' },
   { slug: 'settee', label: 'The Settee', pos: [4.12, -1.3, 1.22], at: [4.1, -2.08, 0.58], fov: 46,
     caption: 'The violin, left on the settee: a Stradivarius, bought from a broker in the Tottenham Court Road for fifty-five shillings. Press it to play.' },
   { slug: 'violin', label: 'The Violin', pos: [4.78, -2.12, 1.14], at: [3.0, 4.78, 1.35], fov: 56, sit: true, approach: [4.7, -1.25],
-    caption: 'He takes up the violin, and plays something of his own: slow, in a minor key, for nobody in particular.' },
+    caption: 'Seated on the settee, facing the fire, he plays: slow, in a minor key, for nobody in particular.' },
   { slug: 'backwindow', label: 'The Side Window', pos: [4.62, -1.8, 1.78], at: [3.9, -14.0, -1.4], fov: 60,
     caption: 'The mews, under the moon. Nobody is about; the cat on the scullery roof has been watching the house for an hour.' },
   { slug: 'portraits', label: 'The Portraits', pos: [5.72, -0.55, 2.2], at: [5.72, -2.6, 2.36], fov: 46,
@@ -110,14 +110,14 @@ export default {
   obstacles: OBSTACLES,
   figures: FIGURES,
   bounds: [0.3, -2.3, 6.1, 4.85],          // the floor one can walk on (Blender x0, y0, x1, y1)
-  movables: ['Violin', 'Hand_'],
-  performance: { hotspot: 'violin', station: 'violin', instrument: 'Violin', bow: 'Violin_Bow', hands: ['Hand_L', 'Hand_R'] },
+  movables: ['Violin'],
+  performance: { hotspot: 'violin', station: 'violin', instrument: 'Violin', bow: 'Violin_Bow', audio: 'audio/violin.mp3' },
   eye: 1.62,
   // a slow, small glance left and right on first arrival
   intro: { delay: 1200, duration: 7000, amplitude: 0.26 },
   // night: deep shadow indoors with lit pools kept bright; outside darker still, a little mist, and
   // the moon low in the south-west (its direction from the room, three.js axes)
-  ink: { exposure: 1.25, gamma: 1.05, outdoorExposure: 1.75, outdoorGamma: 1.38, fogNear: 10, fogFar: 120, fogMax: 0.22, fogMin: 0.0,
+  ink: { exposure: 1.25, gamma: 1.05, outdoorExposure: 1.7, outdoorGamma: 1.7, fogNear: 10, fogFar: 120, fogMax: 0.22, fogMin: 0.0,
     unlitLight: 0.36, propLight: 0.62, skyZenith: 0.12, skyHorizon: 0.36, moonGlow: 0.6, moonDir: [-0.224, 0.419, 0.88] },
   portal: {
     anchor: 'GAME_LETTER', station: 'desk', hotspot: 'letter',

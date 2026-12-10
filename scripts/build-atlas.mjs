@@ -9,7 +9,7 @@
 import sharp from 'sharp';
 import { mkdirSync, writeFileSync } from 'node:fs';
 
-const SIZE = 2048, SIZE_H = 2560, PAD = 10;   // width x height
+const SIZE = 2048, SIZE_H = 2048, PAD = 10;   // width x height
 const SERIF = "Baskerville, 'Hoefler Text', Georgia, serif";
 mkdirSync('art/atlas', { recursive: true });
 mkdirSync('public/ink', { recursive: true });
@@ -59,24 +59,9 @@ const add = (name, w, h, body, bg) => { cells[name] = { w, h, svg: svg(w, h, bod
 // bookseller's disguise (British Birds, Catullus, The Holy War) and the unpublishable on the east.
 const SPINES = [
   ['spine_ashes', 'On Tobacco Ashes', '', 'dark'],
-  ['spine_footsteps', 'Upon the Tracing of Footsteps', 'with Plaster of Paris', 'light'],
-  ['spine_tattoo', 'On Tattoo Marks', 'S. H.', 'dark'],
-  ['spine_hand', 'The Influence of a Trade upon the Form of the Hand', 'S. H.', 'light'],
-  ['spine_ears', 'On the Variability of Human Ears', 'Anthropological Journal', 'dark'],
-  ['spine_lassus', 'The Polyphonic Motets of Lassus', 'S. H.', 'light'],
   ['spine_index_v', 'Index · V', '', 'light'],
-  ['spine_index_m', 'Index · M', 'Moran · Morgan · Merridew', 'light'],
-  ['spine_bees', 'Practical Handbook of Bee Culture', 'the Segregation of the Queen', 'dark'],
   ['spine_bradshaw', 'Bradshaw', '', 'light'],
-  ['spine_whitaker', "Whitaker's Almanack", '1888', 'dark'],
-  ['spine_britannica', 'Encyclopaedia Britannica', 'Abbots — Attica', 'light'],
-  ['spine_martyrdom', 'The Martyrdom of Man', 'Winwood Reade', 'dark'],
-  ['spine_birds', 'British Birds', '', 'light'],
-  ['spine_catullus', 'Catullus', '', 'dark'],
-  ['spine_holywar', 'The Holy War', 'Bunyan', 'light'],
   ['spine_rat', 'The Giant Rat of Sumatra', '', 'dark'],
-  ['spine_hafiz', 'Hafiz & Horace', 'as much sense in one', 'light'],
-  ['spine_petrarch', 'Petrarch', 'pocket edition', 'dark'],
 ];
 function spine(title, sub, style) {
   const W = 84, H = 420;
@@ -268,32 +253,35 @@ for (const [name, label] of [['gordon', 'General Gordon'], ['beecher', 'Henry Wa
   add('dancing', W, H, b);
 }
 
-// ------------------------------------------------------------------ V.R. in bullet-pocks
+// ------------------------------------------------------------------ a chemical plate (replaces the V.R.)
+// An engraved plate of the apparatus for distilling coal-tar, after the textbooks of the day: his
+// "researches into the coal-tar derivatives".
 {
-  const W = 420, H = 260;
-  let b = '';
-  const pock = (x, y) => {
-    let g = `<circle cx="${f(x)}" cy="${f(y)}" r="${f(r(4, 6.5))}" fill="#000"/>`;
-    for (let k = 0; k < 4; k++) {
-      const a = r(0, Math.PI * 2), l = r(5, 13);
-      g += `<path d="M${f(x)},${f(y)} L${f(x + Math.cos(a) * l)},${f(y + Math.sin(a) * l)}" stroke="#000" stroke-width="1"/>`;
-    }
-    return g;
-  };
-  const along = (pts, n) => {
-    let g = '';
-    for (let s = 0; s < pts.length - 1; s++) {
-      const [ax, ay] = pts[s], [bx, by] = pts[s + 1];
-      for (let i = 0; i < n; i++) { const t = i / n; g += pock(ax + (bx - ax) * t + r(-3, 3), ay + (by - ay) * t + r(-3, 3)); }
-    }
-    return g;
-  };
-  b += along([[40, 40], [110, 220], [180, 40]], 8) + pock(180, 40);
-  b += pock(205, 222);
-  b += along([[255, 222], [255, 40]], 9);
-  b += along([[255, 40], [330, 46], [352, 90], [330, 128], [255, 132]], 3);
-  b += along([[290, 134], [370, 222]], 6) + pock(370, 222) + pock(398, 222);
-  add('vr', W, H, b);
+  const W = 560, H = 430;
+  let b = `<rect x="10" y="10" width="${W - 20}" height="${H - 20}" fill="none" stroke="#000" stroke-width="3"/>`;
+  b += `<rect x="18" y="18" width="${W - 36}" height="${H - 36}" fill="none" stroke="#000" stroke-width="1"/>`;
+  b += text(W / 2, 52, 'PLATE IV.', 20, { ls: 4 });
+  b += text(W / 2, 78, 'The Destructive Distillation of Coal-Tar', 21, { italic: true });
+  // the furnace and retort (Fig. 1)
+  b += `<path d="M70,330 L170,330 L170,250 L70,250 Z" fill="#fff" stroke="#000" stroke-width="2.5"/>`;
+  b += hatch('<path d="M70,330 L170,330 L170,250 L70,250 Z"/>', { x0: 60, y0: 240, x1: 180, y1: 340, gap: 5, ang: 0, w: 1 });
+  for (let k = 0; k < 4; k++) b += `<path d="M${85 + k * 22},300 q6,-14 0,-26 q-6,14 0,26" fill="#fff" stroke="#000" stroke-width="1.5"/>`;
+  b += `<ellipse cx="120" cy="215" rx="58" ry="44" fill="#fff" stroke="#000" stroke-width="2.5"/>`;
+  b += `<path d="M150,190 C210,160 270,170 330,205" fill="none" stroke="#000" stroke-width="10"/>`;
+  b += `<path d="M150,190 C210,160 270,170 330,205" fill="none" stroke="#fff" stroke-width="6"/>`;
+  b += hatch('<ellipse cx="120" cy="222" rx="52" ry="34"/>', { x0: 60, y0: 180, x1: 180, y1: 260, gap: 4, ang: 30, w: 0.9, cross: true });
+  // the condenser in its cold-water bath, and the receiver (Fig. 2)
+  b += `<rect x="300" y="190" width="120" height="70" fill="#fff" stroke="#000" stroke-width="2.5"/>`;
+  b += hatch('<rect x="302" y="215" width="116" height="43"/>', { x0: 300, y0: 210, x1: 420, y1: 260, gap: 6, ang: 0, w: 0.8, broken: 0.3 });
+  b += `<path d="M330,205 L440,250 L440,300" fill="none" stroke="#000" stroke-width="4"/>`;
+  b += `<path d="M410,300 C405,340 420,360 440,362 C460,360 475,340 470,300 Z" fill="#fff" stroke="#000" stroke-width="2.5"/>`;
+  b += hatch('<path d="M412,330 C414,350 425,358 440,359 C455,358 466,350 468,330 Z"/>', { x0: 405, y0: 325, x1: 475, y1: 362, gap: 3.5, ang: 0, w: 1 });
+  // lettered parts
+  for (const [x, y, l] of [[120, 352, 'A'], [120, 170, 'B'], [360, 182, 'C'], [455, 290, 'D'], [492, 345, 'E']]) b += text(x, y, l, 18, { italic: true });
+  b += text(120, 388, 'Fig. 1. Retort and furnace.', 15, { italic: true });
+  b += text(420, 388, 'Fig. 2. Condenser and receiver.', 15, { italic: true });
+  b += text(W / 2, 410, 'A, fire;  B, retort;  C, worm in cold water;  D, tar;  E, ammoniacal liquor.', 13);
+  add('chemplate', W, H, b);
 }
 
 // ------------------------------------------------------------------ the barque Gloria Scott
@@ -403,15 +391,6 @@ add('sign_lodgings', 260, 120, text(130, 52, 'Apartments', 34, { italic: true })
   b += hand((4 + 15 / 60) / 12, 62, 7) + hand(15 / 60, 98, 4) + `<circle cx="${cx}" cy="${cy}" r="8" fill="#000"/>`;
   b += text(cx, cy + 58, 'Tempus fugit', 15, { italic: true });
   add('clockface', W, H, b);
-}
-
-// ------------------------------------------------------------------ the letter on the desk
-{
-  const W = 420, H = 600;     // drawn as read from the desk chair
-  let b = text(W / 2, 250, 'Dead', 58, { italic: true }) + text(W / 2, 310, 'Giveaway', 58, { italic: true });
-  b += `<path d="M130,336 C180,328 240,344 290,334" stroke="#000" stroke-width="2.5" fill="none"/>`;
-  b += text(W / 2, 384, 'a letter, unsigned', 22, { italic: true });
-  add('letter', W, H, b);
 }
 
 // ------------------------------------------------------------------ pack

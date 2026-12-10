@@ -37,6 +37,15 @@ for (const t of doc.getRoot().listTextures()) {
   t.setImage(new Uint8Array(await sharp(Buffer.from(t.getImage())).resize(size, size, { kernel: 'lanczos3' }).png().toBuffer()));
   console.log(`  ${t.getName()} -> ${size}px`);
 }
+// The street is seen at night through a steep tone curve, which makes the bake's low-frequency noise
+// read as blotches. Light out there is broad pools and long shadows, so soften it a little.
+const SOFTEN = { LM_Street: 2.2, LM_Shell: 0.8 };
+for (const t of doc.getRoot().listTextures()) {
+  const sigma = SOFTEN[t.getName()];
+  if (!sigma) continue;
+  t.setImage(new Uint8Array(await sharp(Buffer.from(t.getImage())).blur(sigma).png().toBuffer()));
+  console.log(`  ${t.getName()} softened (sigma ${sigma})`);
+}
 
 await doc.transform(
   dedup(),

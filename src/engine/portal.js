@@ -57,7 +57,7 @@ export function createPortal(ctx) {
   const layer = document.createElement('div');
   layer.id = 'dive';
   layer.innerHTML = `
-    <div class="page"><iframe loading="eager" allow="autoplay; fullscreen; gamepad"></iframe></div>
+    <div class="page"><iframe loading="eager" scrolling="no" allow="autoplay; fullscreen; gamepad"></iframe></div>
     <button type="button" class="leave"></button>`;
   document.body.append(layer);
   const page = layer.querySelector('.page');
