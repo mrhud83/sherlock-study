@@ -385,10 +385,41 @@ const RASTERS = [
   ['portrait_beecher', 'art/source/beecher_buttre.jpg', { left: 345, top: 285, width: 690, height: 908 }, 300, 395],
   ['vernet', 'art/source/vernet_shipwreck.jpg', null, 640, 446],
 ];
+// Turned into line etchings: the tone becomes engraved lines that swell where it is dark (one set
+// along the form, a second crossing it in the half-tones, a third in the deepest shadow), each line
+// wavering a little, with the picture's own edges bitten in as contours. Drawn at 3x and reduced.
+function etch(grey, W, H, { spacing = 8, angle = -0.42, lift = 1.35, edge = 0.6 }) {
+  const out = new Uint8ClampedArray(W * H);
+  const at = (x, y) => grey[Math.min(H - 1, Math.max(0, y)) * W + Math.min(W - 1, Math.max(0, x))] / 255;
+  const sets = [[angle, 0.1, 0.8], [angle + 1.15, 0.45, 0.6], [angle - 0.62, 0.72, 0.5]];
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    const t = Math.pow(1 - at(x, y), lift) * 0.9;              // darkness, highlights left open
+    // contours: the picture's edges (Sobel), bitten in where they are strong
+    const gx = at(x + 1, y - 1) + 2 * at(x + 1, y) + at(x + 1, y + 1) - at(x - 1, y - 1) - 2 * at(x - 1, y) - at(x - 1, y + 1);
+    const gy = at(x - 1, y + 1) + 2 * at(x, y + 1) + at(x + 1, y + 1) - at(x - 1, y - 1) - 2 * at(x, y - 1) - at(x + 1, y - 1);
+    const g = Math.hypot(gx, gy);
+    let ink = g > edge ? Math.min(1, (g - edge) * 3) : 0;
+    for (const [a, from, k] of sets) {
+      if (t <= from) continue;
+      const u = x * Math.cos(a) + y * Math.sin(a), v = -x * Math.sin(a) + y * Math.cos(a);
+      const d = Math.abs(((u + Math.sin(v * 0.02 + a * 7) * 1.2) / spacing % 1 + 1) % 1 - 0.5) * 2;   // 0 on a line
+      const width = Math.min(0.6, Math.sqrt((t - from) / (1 - from)) * k * 0.85);
+      if (d < width) ink = 1;
+    }
+    out[y * W + x] = ink ? 255 - Math.round(255 * Math.min(1, ink)) : 255;
+  }
+  return out;
+}
 for (const [name, src, crop, w, h] of RASTERS) {
+  const S = 3;
   let img = sharp(src);
   if (crop) img = img.extract(crop);
-  const png = await img.resize(w, h, { fit: 'cover' }).greyscale().normalise({ lower: 1, upper: 99 }).gamma(1.15).png().toBuffer();
+  const { data } = await img.resize(w * S, h * S, { fit: 'cover' }).greyscale().normalise({ lower: 1, upper: 99 })
+    .blur(name === 'vernet' ? 2.2 : 1.5).raw().toBuffer({ resolveWithObject: true });
+  const lines = etch(data, w * S, h * S, { spacing: 4.6 * S, angle: name === 'vernet' ? -0.18 : -0.62, lift: name === 'vernet' ? 2.8 : 1.6, edge: name === 'vernet' ? 0.14 : 0.22 });
+  const png = await sharp(Buffer.from(lines), { raw: { width: w * S, height: h * S, channels: 1 } })
+    .resize(w, h, { kernel: 'lanczos3' }).png().toBuffer();
+  writeFileSync(`art/atlas/${name}.png`, png);
   cells[name] = { w, h, png };
 }
 // ------------------------------------------------------------------ pack
