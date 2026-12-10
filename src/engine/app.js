@@ -9,7 +9,7 @@
 //   * walking: the shortest way round the furniture, facing what one came to see before one gets
 //     there, sitting down as a person sits (src/engine/walk.js); or walking freely with the dial
 //     (touch) or W A S D (src/engine/controls.js);
-//   * looking: drag all the way round (with a little momentum), pinch or scroll to zoom;
+//   * looking: drag all the way round (with a little momentum), scroll to zoom on a desktop;
 //   * lamps: a candle lit when one arrives somewhere, its light drawn live;
 //   * figures: people outside moved a frame at a time (src/engine/figures.js);
 //   * portal: a sheet of paper that is a web page, pressed to enter it (src/engine/portal.js).
@@ -274,19 +274,18 @@ export async function start(room) {
   }
 
   // ---------------------------------------------------------------- input: looking
-  // Drag to look (with a little momentum when you let go), pinch or scroll to zoom. The dial's finger
-  // is its own, so one can walk with one finger and look about with another.
+  // Drag to look (with a little momentum when you let go); scroll to zoom on a desktop. There is no
+  // pinch: on a touch screen a second finger on the drawing is ignored and the first keeps turning the
+  // view. The dial's finger is its own, so one can walk with one finger and look about with another.
   const pointers = new Map();
   const inertia = { yaw: 0, pitch: 0 };
-  let pinch0 = 0, zoom0 = 1, down = null, dragV = { yaw: 0, pitch: 0, t: 0 };
+  let lead = null, down = null, dragV = { yaw: 0, pitch: 0, t: 0 };
   canvas.addEventListener('pointerdown', (e) => {
     try { canvas.setPointerCapture(e.pointerId); } catch { /* synthetic events */ }
     pointers.set(e.pointerId, { x: e.clientX, y: e.clientY, t: performance.now() });
-    down = pointers.size === 1 ? { x: e.clientX, y: e.clientY, t: performance.now(), moved: 0 } : null;
-    if (pointers.size === 2) {
-      const [a, c] = [...pointers.values()];
-      pinch0 = Math.hypot(a.x - c.x, a.y - c.y); zoom0 = look.zoom;
-    }
+    if (pointers.size > 1) return;                        // a second finger: ignored
+    lead = e.pointerId;
+    down = { x: e.clientX, y: e.clientY, t: performance.now(), moved: 0 };
     inertia.yaw = inertia.pitch = 0;
     dragV = { yaw: 0, pitch: 0, t: performance.now() };
     intro = null;
@@ -300,8 +299,8 @@ export async function start(room) {
     const dx = e.clientX - p.x, dy = e.clientY - p.y;
     const dtm = Math.max(1, now - p.t) / 1000;
     p.x = e.clientX; p.y = e.clientY; p.t = now;
-    if (down) down.moved += Math.abs(dx) + Math.abs(dy);
-    if (pointers.size === 1) {
+    if (down && e.pointerId === lead) down.moved += Math.abs(dx) + Math.abs(dy);
+    if (e.pointerId === lead) {
       if (down && down.moved < TAP_PX) return;          // still might be a tap
       const k = THREE.MathUtils.degToRad(camera.fov) / canvas.clientHeight;
       look.yaw += dx * k;                                   // all the way round, if you like
@@ -313,22 +312,21 @@ export async function start(room) {
       dragV.yaw += (dx * k / dtm - dragV.yaw) * a;
       dragV.pitch += (dp / dtm - dragV.pitch) * a;
       dragV.t = now;
-    } else if (pointers.size === 2) {
-      const [a, c] = [...pointers.values()];
-      const d = Math.hypot(a.x - c.x, a.y - c.y);
-      if (pinch0 > 0) look.zoom = THREE.MathUtils.clamp(zoom0 * pinch0 / d, 0.55, 1.1);
     }
   });
   const up = (e) => {
+    if (e.pointerId !== lead) { pointers.delete(e.pointerId); return; }
     const wasTap = down && pointers.size === 1 && down.moved < TAP_PX && performance.now() - down.t < TAP_MS;
-    if (pointers.size === 1 && down && down.moved >= TAP_PX && performance.now() - dragV.t < 80) {
+    if (down && down.moved >= TAP_PX && performance.now() - dragV.t < 80) {
       inertia.yaw = THREE.MathUtils.clamp(dragV.yaw, -4, 4) * 0.55;
       inertia.pitch = THREE.MathUtils.clamp(dragV.pitch, -3, 3) * 0.4;
     }
-    pointers.delete(e.pointerId); pinch0 = 0;
+    pointers.delete(e.pointerId); lead = null;
     if (wasTap && e.type === 'pointerup' && !portal?.busy) press(pick(e.clientX, e.clientY));
     down = null;
   };
+  // Safari ignores user-scalable=no: refuse its pinch gesture outright
+  for (const g of ['gesturestart', 'gesturechange']) document.addEventListener(g, (e) => e.preventDefault(), { passive: false });
   canvas.addEventListener('pointerup', up);
   canvas.addEventListener('pointercancel', up);
   canvas.addEventListener('wheel', (e) => {

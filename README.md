@@ -75,8 +75,7 @@ fanlight, coat-stand and stick-stand), a long-case clock stopped at a quarter pa
 over the chimney-pots, a settee with the violin, and two silhouettes.
 
 Everything on the walls means something:
-- **Over the mantel:** the Falls at Reichenbach, with two figures grappling on the ledge. Below it lies
-  *The Dynamics of an Asteroid*. Unanswered letters are pinned to the mantel by a jack-knife, beside a Persian
+- **Over the mantel:** the Falls at Reichenbach, with two figures grappling on the ledge. Unanswered letters are pinned to the mantel by a jack-knife, beside a Persian
   slipper of shag.
 - **Elsewhere on the walls:** the Devil's-foot root (*Radix pedis diaboli*), the dancing men, a map of Dartmoor
   with the Grimpen Mire (over the cabinet by the hall door), a plate on coal-tar over the chemistry table, and the *Gloria Scott*
@@ -171,7 +170,8 @@ Each material carries `ink_albedo` (paper 1 … ink 0) and `ink_pattern`, a patt
   Chemistry, Conclusion) slide out in a right-justified stack at the right and slide back a few seconds after
   you stop; on a desktop they also come out, and stay, while the mouse is down near them.
 - **Looking around:** drag to look all the way round; let go mid-drag and the view carries on a little and
-  slows. Pinch or scroll to zoom. The camera holds still when idle, so the strokes do too.
+  slows. Scroll to zoom on a desktop; there is no pinch on a touch screen, where a second finger on the
+  drawing is ignored so it never fights the turning. The camera holds still when idle, so the strokes do too.
 - **People:** they move a frame at a time, like stop motion. Walkers pace to and fro and pause to look about;
   waiters shift their weight and turn their heads; the people in the windows act their scenes from keyframes
   (an arm, a lean, a step along, which way they face).

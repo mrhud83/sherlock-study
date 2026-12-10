@@ -117,9 +117,6 @@ function flatSpine(title, by, dark) {
   b += text(W - 50, H / 2 + 6, by, 15, { fill: ink });
   return [W, H, b, dark ? '#000' : '#fff'];
 }
-add('mantel_asteroid', ...flatSpine('The Dynamics of an Asteroid', 'J. Moriarty', true));
-add('mantel_binomial', ...flatSpine('A Treatise on the Binomial Theorem', 'J. M.', false));
-add('mantel_scrapbook', ...flatSpine('Commonplace Book, 1891', '', true));
 
 // ------------------------------------------------------------------ Reichenbach (above the mantel)
 // The falls, with two small figures grappling on the ledge. The skull below sits on the

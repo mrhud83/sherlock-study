@@ -142,18 +142,14 @@ for i, (x, h, w, lean) in enumerate([(3.02, 0.42, 0.06, 1.0), (3.22, 0.55, 0.075
 fire = bpy.data.lights.new("Fire_Glow", "POINT"); fire.energy = 230; fire.color = (1.0, 0.55, 0.25); fire.shadow_soft_size = 0.12
 fo = bpy.data.objects.new("Fire_Glow", fire); fo.location = (3.2, CBY + 0.05, 0.4); C["10_Lighting"].objects.link(fo)
 
-# Mantel: the Falls at Reichenbach leaning on the breast; beneath it, the skull resting on the
-# Professor's own treatise; a Persian slipper of shag; letters transfixed by a jack-knife.
+# Mantel: the Falls at Reichenbach leaning on the breast; a teacup; a Persian slipper of shag;
+# letters transfixed by a jack-knife.
 mz = 1.5
 turn(box("Picture_Falls_Frame", (2.84, CBY - 0.06, mz), (3.40, CBY - 0.02, mz + 0.72), M["ebony"], fp, 0.004), (math.radians(-8), 0, 0))
 pf = art("Picture_Falls_Canvas", "reichenbach", (2.89, CBY - 0.068, mz + 0.05), (3.35, CBY - 0.05, mz + 0.663), fp, FACE_S)
 turn(pf, (math.radians(-8), 0, 0))
 cup = lathe("Teacup", [(0, 0), (0.03, 0), (0.045, 0.02), (0.05, 0.06), (0.046, 0.065), (0, 0.065)], (3.5, CBY - 0.2, mz), M["china"], fp)
 lathe("Saucer", [(0, 0), (0.07, 0), (0.075, 0.012), (0, 0.012)], (3.5, CBY - 0.2, mz - 0.004), M["china"], fp)
-for i, cell in enumerate(["mantel_scrapbook", "mantel_binomial", "mantel_asteroid"]):
-    bk = box(f"Mantel_Book_{i}", (3.58, CBY - 0.24 + i * 0.006, mz + i * 0.045), (3.88, CBY - 0.04, mz + (i + 1) * 0.045 - 0.004), BOOKS[(i * 2 + 3) % 7], fp)
-    bk["atlas"] = cell; bk["atlas_rot"] = 0
-    face_material(bk, M["art"], FACE_S)
 # the Persian slipper, toe curled, stuffed with tobacco
 sl = sphere("Mantel_Slipper", (2.6, CBY - 0.17, mz + 0.035), 0.1, M["leather"], fp, (1.0, 0.42, 0.36))
 sphere("Mantel_Slipper_Shag", (2.64, CBY - 0.17, mz + 0.055), 0.06, M["log"], fp, (1.0, 0.55, 0.3))
