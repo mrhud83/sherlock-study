@@ -30,7 +30,7 @@ export function pivoted(o) {
 function recording(url) {
   // a looping recording, faded in and out
   const el = new Audio();
-  el.src = url; el.loop = true; el.preload = 'auto'; el.volume = 0;
+  el.src = url; el.loop = true; el.preload = 'none'; el.volume = 0;   // fetched only when first played
   let ok = true, fade = 0;
   el.addEventListener('error', () => { ok = false; });
   const ramp = (to, ms) => {
@@ -43,9 +43,13 @@ function recording(url) {
     }, 30);
   };
   return {
+    el,
     get ok() { return ok; },
     async play() { try { await el.play(); ramp(0.85, 1200); return true; } catch { return false; } },
     stop() { ramp(0, 900); },
+    // Browsers only let sound start in answer to a press. The press comes seconds before one is
+    // seated, so start (silently) and pause at once while the press is still fresh.
+    prime() { el.muted = true; el.play().then(() => { el.pause(); el.muted = false; }).catch(() => { el.muted = false; }); },
   };
 }
 
@@ -60,6 +64,7 @@ export function createPerformance({ root, names, base = '' }) {
   return {
     get active() { return state !== 'idle'; },
     get playing() { return state === 'playing'; },
+    prime() { rec?.prime(); },
     async start() {
       if (state !== 'idle') return;
       state = 'playing';

@@ -202,6 +202,7 @@ export async function start(room) {
     if (!h) return;
     if (room.performance && h.slug === room.performance.hotspot) {
       const seat = bySlug[room.performance.station];
+      perf?.prime();
       if (current === seat && !walk) { if (!perf.active) perf.start(); }
       else { goTo(seat); pendingPerformance = true; }
       return;

@@ -187,3 +187,10 @@ Each material carries `ink_albedo` (paper 1 … ink 0) and `ink_pattern`, a patt
   `__study.inkParams.view.value` (1 tone, 2 hatch, 3 patterns, 4 floorboards).
 
 The original greybox (`blender/build_study.py`, `sherlock_study_greybox.blend`) is kept for reference.
+
+## Credits
+
+- The violin is J. S. Bach, Partita No. 2 in D minor (BWV 1004), Allemanda, solo violin, recorded in the MAT
+  Listening Room, QMUL, London (2013). It was published on Wikimedia Commons under CC0 1.0
+  (https://commons.wikimedia.org/wiki/File:Bach_Partita_2_-_Allemanda_-_18-04-2013.ogg, via archive.org). It
+  was converted to MP3 for `public/audio/violin.mp3`.
