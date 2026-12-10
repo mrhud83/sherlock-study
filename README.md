@@ -1,6 +1,7 @@
 # The Detective's Study
 
-An explorable pen-and-ink drawing of a tall Victorian study. Press anything in the drawing to go and look at it. It is built with
+An explorable pen-and-ink drawing of a tall Victorian study, sketched straight onto the sheet (the
+`sketchbook` branch: a looser, Gorey-like hand with a pushed perspective and the country outside). Press anything in the drawing to go and look at it. It is built with
 Blender, gltf-transform, Vite and three.js (WebGPU with a WebGL2 fallback), and deployed to GitHub Pages.
 
 ## Pipeline
@@ -84,17 +85,13 @@ Everything on the walls means something:
 It is a quarter past four in the morning. The lamps and the fire light the room, and the moon is low in the
 south-west.
 
-**Outside the east window** is Baker Street at night, one flight below the floor.
-- Across the road is a terrace of tall brick houses with a few windows still lit, a tobacconist's, lodgings to
-  let, and a covered passage with a lamp burning at its far end.
-- A man waits under the gas lamp with his umbrella up; a gentleman and a lady walk the far pavement; someone
-  lingers in the passage. A hansom waits with its cabman.
+**Outside both windows** is open country under snow, one flight below the floor, lit by a low moon.
+- Fields fall away from the house, ruled across by dry-stone walls capped with snow, to hills at the horizon.
+- Spindly bare trees, black pine woods on the hills, a church spire to the south-east, and a cottage with one
+  window still lit and its smoke going straight up in the cold.
+- A man in a top hat stands out by the wall and watches the window; a cat sits on the garden-wall pier.
 
-**Out of the side window** a yard wall and a cobbled mews lead to the backs of the next street. There are
-sculleries, drainpipes and a lit stair window, a constable on his beat, a cat on a scullery roof, and the moon
-above.
-
-The outdoors is baked into its own atlas, lit by the moon, the gas lamps and the lit windows. The viewer
+The outdoors is baked into its own atlas, lit by the moon and the cottage candle. The viewer
 darkens it for night and fogs it a little with distance.
 
 Art with text or pictures lives in one greyscale atlas. Each object names its cell (`o["atlas"]`), and the bake
@@ -117,12 +114,13 @@ Each material carries `ink_albedo` (paper 1 … ink 0) and `ink_pattern`, a patt
 
 ### Viewer (`src/engine/`, `src/rooms/study.js`)
 
-- **Ink material:** baked light × surface tone sets the hatching density. Hatching is made of
-  hand-drawn pen strokes: short, broken dashes that wander, bend and taper. They are laid in world space on each
-  surface's dominant plane but kept about 3 px apart at any distance, by cross-fading two
-  power-of-two spacings, so they neither shimmer nor turn to moiré. Light tones get sparse, gappy
-  strokes; darker tones add crossing layers; the darkest go solid. Damask, fleur upholstery, rug sprigs,
-  floorboards, fringe and the decals are inked on top.
+- **Ink material:** no gradual shading. Baked light × surface tone (with a wandering, world-space noise on
+  it so light falls in gestures) is cut into a few graphic bands: lit things are bare paper; half-tone is a
+  scatter of short strokes; shadow is a field of fine, close little lines; deeper shadow adds one crossing
+  family; the deepest dark goes solid ink. Walls and upright things are hatched in vertical lines, floors along
+  the boards, the sky in long horizontals. Strokes are kept a few pixels apart at any distance by cross-fading
+  two power-of-two spacings. Ornament (damask, fleur, rug, boards, brick) is drawn only where the light leaves
+  it, so a lamp's pool dissolves it to paper. Labelled art and decals are always drawn.
 - **Fire:** the only colour. Flat cel-shaded bands, posed in world space, hopping between
   stop-motion frames at 6 fps.
 - **Plate III, the desk:** the camera sits down in the desk chair and looks at the letter (the `GAME_LETTER`
@@ -137,32 +135,29 @@ Each material carries `ink_albedo` (paper 1 … ink 0) and `ink_pattern`, a patt
   - At the end the transform is dropped and the game has the window. "Back to the study" plays the same move in
     reverse, and the game keeps its state.
   - `?game=<url>` overrides the game URL for testing.
-- **Outline pass:** a `RenderPipeline` pass with MRT (colour, normals, ink ids). It draws lines
-  where 1/z has curvature (depth edges and creases), where normals turn, or where tone or pattern
-  changes. A paper-grain layer goes on last.
+- **Outline pass:** a `RenderPipeline` pass with MRT (colour, normals, ink ids). It draws lines where 1/z has
+  curvature (depth edges and creases), where normals turn, or where tone or pattern changes. The lines wander
+  (low-frequency screen noise), swell and thin with pen pressure, break off here and there, and contours are
+  drawn bolder than inner lines.
+- **The sheet:** there is no frame. The drawing runs out toward the edges in an irregular margin: the hatching
+  gives out stroke by stroke first, the outlines a little further. One paper grain (CSS) lies over the whole page.
+- **Perspective:** a screen-space remap (`warp` in `ink.js`, mirrored by `warpUV()` for presses): a fisheye
+  swell, verticals converging upward so the room towers, and a lean and bow that differ from station to station
+  (`room.warp`, a station's own `warp` overrides). It eases between stations and is flat at the desk, so the
+  letter still lines up with the live page.
 - **Stations (`src/rooms/study.js`):** nineteen viewpoints, composed for portrait 9:16. The four plates are on
   the bottom bar; you reach the rest by pressing things. A press is raycast against the scene. The smallest
   hotspot box that contains the hit point wins, and window openings also catch presses that pass through them.
-- **Moving between stations:** you walk there. The route is found on a visibility graph round the centre
-  table, the wingback, the settee and the chemistry table.
-  - The walk is at eye height, with an easy start and stop and a faint step.
-  - The head turns the way you're going, glances down at whatever you're stepping round, and only at the end
-    turns to the thing you came to see.
-  - Each station has its own caption.
+- **Moving between stations:** directly, by the shortest way round the centre table, the wingback, the settee
+  and the chemistry table, on rounded corners. The view makes one smooth turn the short way round, over the
+  same time as the walk (on a longer walk it leans a little toward the way one is going mid-way). Both start
+  at the speed they had, if the move interrupted another, and come to rest together: about 1.5 m/s at most,
+  about 110°/s for a half-turn.
 - **Looking around:** drag to look all the way round, pinch or scroll to zoom. On first load the camera looks a
   little to the left, then a little to the right, and settles. The camera holds still when idle, so the strokes
   do too.
 - **People:** they move a frame at a time, like stop motion. Walkers pace to and fro and pause to look about;
   waiters shift their weight and turn their heads.
-- **Walking, precisely:** routes are straight runs joined by rounded corners. Speed is tabulated against
-  distance: a gentle start and stop, and slower round corners, so the body never turns faster than about 45°/s.
-  - The head aims at a point a little way ahead on the path, and only looks down, never aside, at furniture.
-  - Turns before setting off and on arrival go at about 75°/s, with only a quarter-second overlap with
-    stepping, so you always move the way you face.
-- **Arriving:** every route ends with a short straight run along the direction you'll be looking, so you arrive
-  already facing the thing and never turn just before landing. Where a wall leaves no room for a run-up
-  (the overview), the move is one steady turn from start to finish. Seats (the violin on the settee) end with a
-  turn to sit down.
 - **The violin** (`src/engine/performance.js`): press it and you sit on the settee facing the fire; the violin
   and bow leave the cushion and it plays. It plays `public/audio/violin.mp3` if present; otherwise a synthesised
   stand-in (`music.js`). Going anywhere else lays it back.
@@ -170,8 +165,6 @@ Each material carries `ink_albedo` (paper 1 … ink 0) and `ink_pattern`, a patt
   the same stop-motion animation works at any size.
 - **Glass** (lamp chimneys, the bell jar, lanterns, the chemistry glassware) is drawn as an engraver draws it, by
   its rim only, so flames show through.
-- **No solid black:** as in Gorey's plates, the darkest things are the most densely crossed lines, up to five
-  families, with the pen pressing harder, and paper still showing between them.
 - **Height fall-off:** indoors, the upper walls and the ceiling, far from lamps and fire at table height, sink
   into hatching.
 - **Tone:** separate tone curves indoors (`gamma`) and out (`outdoorGamma`, `outdoorExposure`) deepen the

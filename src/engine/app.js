@@ -14,7 +14,7 @@ import * as THREE from 'three/webgpu';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { KTX2Loader } from 'three/addons/loaders/KTX2Loader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
-import { createInkMaterial, createInkPipeline, inkParams, PAPER } from './ink.js';
+import { createInkMaterial, createInkPipeline, inkParams, PAPER, warp, warpUV } from './ink.js';
 import { createPortal } from './portal.js';
 import { createFigures } from './figures.js';
 import { planWalk, stepWalk } from './walk.js';
@@ -86,7 +86,16 @@ export async function start(room) {
     const dir = b(...s.at).sub(s.position).normalize();
     s.yaw = Math.atan2(-dir.x, -dir.z);
     s.pitch = Math.asin(THREE.MathUtils.clamp(dir.y, -1, 1));
+    // each place has its own lean and bow to the drawing (a hash of its name), unless it says otherwise
+    const W = room.warp ?? { barrel: 0, key: 0, lean: 0, bow: 0 };
+    let h = 0;
+    for (const ch of s.slug) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+    const r1 = ((h % 1000) / 1000) * 2 - 1, r2 = (((h >>> 10) % 1000) / 1000) * 2 - 1;
+    s.warp = { barrel: W.barrel, key: W.key, lean: W.lean * r1, bow: W.bow * r2, ...(s.warp ?? {}) };
   });
+  const WARP_KEYS = ['barrel', 'key', 'lean', 'bow'];
+  const warpNow = { barrel: 0, key: 0, lean: 0, bow: 0, aspect: 0.56 };
+  const setWarp = (w) => { for (const k of WARP_KEYS) { warpNow[k] = w[k]; warp[k].value = w[k]; } };
   const bySlug = Object.fromEntries(STATIONS.map((s, i) => [s.slug, i]));
   const HOTSPOTS = room.hotspots;
   const plates = room.plates.map((slug) => bySlug[slug]);
@@ -155,14 +164,16 @@ export async function start(room) {
     const from = { pos: view.pos.clone(), yaw: view.yaw + look.yaw, pitch: view.pitch + look.pitch };
     current = i;
     look.yaw = look.pitch = 0; look.zoom = 1;
+    const fromWarp = { ...warpNow };
     if (instant) {
+      setWarp(s.warp);
       view.pos.copy(s.position); view.yaw = s.yaw; view.pitch = s.pitch; view.fov = s.fov; view.raw = false; walk = null;
       if (i === portalStation) portal?.arrive();
     } else {
-      const approach = s.approach ? s.approach : null;
-      walk = planWalk(from, { pos: s.position, yaw: s.yaw, pitch: s.pitch, sit: !!s.sit, approach },
-        { obstacles: room.obstacles, eye: room.eye, bounds: room.bounds, v0: walk ? speedNow : 0 });
+      walk = planWalk(from, { pos: s.position, yaw: s.yaw, pitch: s.pitch },
+        { obstacles: room.obstacles, eye: room.eye, v0: walk ? speedNow : 0, w0: walk ? yawRate : 0 });
       walk.fromFov = fromFov;
+      walk.fromWarp = fromWarp;
       view.yaw = from.yaw; view.pitch = from.pitch;
     }
     ui.select(i);
@@ -174,7 +185,9 @@ export async function start(room) {
   const grown = new THREE.Box3();
   function pick(clientX, clientY) {
     const r = canvas.getBoundingClientRect();
-    ndc.set(((clientX - r.left) / r.width) * 2 - 1, -((clientY - r.top) / r.height) * 2 + 1);
+    // the drawing is warped on the page: press where the thing is drawn
+    const [su, sv] = warpUV((clientX - r.left) / r.width, (clientY - r.top) / r.height, warpNow);
+    ndc.set(su * 2 - 1, -sv * 2 + 1);
     camera.updateMatrixWorld();
     raycaster.setFromCamera(ndc, camera);
     const hit = raycaster.intersectObjects(pickables, false)[0];
@@ -322,8 +335,9 @@ export async function start(room) {
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     renderer.setSize(w, h, false);
     camera.aspect = w / h;
-    // outlines a little under a CSS pixel wide: fine pen, not a felt tip
-    ink.lineWidth.value = Math.max(0.75, renderer.getPixelRatio() * 0.55);
+    warp.aspect.value = warpNow.aspect = w / h;
+    // a loaded pen: outlines about a CSS pixel, swelling to nearly two
+    ink.lineWidth.value = Math.max(1.0, renderer.getPixelRatio() * 0.85);
   }
   new ResizeObserver(resize).observe(canvas);
   resize();
@@ -337,7 +351,7 @@ export async function start(room) {
   if (startAt === 0 && room.intro) intro = { t0: performance.now() + room.intro.delay, ...room.intro };
 
   let last = performance.now();
-  let speedNow = 0;
+  let speedNow = 0, yawRate = 0, lastYaw = 0;
   const lastPos = new THREE.Vector3();
   const ease = (x) => (x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2);
   renderLoop = (now) => {
@@ -348,9 +362,12 @@ export async function start(room) {
       const k = Math.min(1, (now - walk.start) / walk.dur);
       view.raw = true;
       view.fov = THREE.MathUtils.lerp(walk.fromFov, fovFor(s.fov, 1), ease(k));
+      const wk = {};
+      for (const key of WARP_KEYS) wk[key] = THREE.MathUtils.lerp(walk.fromWarp[key], s.warp[key], ease(k));
+      setWarp(wk);
       if (!walking) {
         walk = null;
-        view.raw = false; view.fov = s.fov;
+        view.raw = false; view.fov = s.fov; setWarp(s.warp);
         if (current === portalStation) portal?.arrive();
         if (pendingPerformance && room.performance && current === bySlug[room.performance.station]) perf?.start();
         pendingPerformance = false;
@@ -364,7 +381,8 @@ export async function start(room) {
     }
     // how fast the eye is moving over the floor (so a new walk can carry on at the same pace)
     speedNow = dt > 0 ? Math.hypot(view.pos.x - lastPos.x, view.pos.z - lastPos.z) / dt : 0;
-    lastPos.copy(view.pos);
+    yawRate = dt > 0 ? Math.atan2(Math.sin(view.yaw - lastYaw), Math.cos(view.yaw - lastYaw)) / dt : 0;
+    lastPos.copy(view.pos); lastYaw = view.yaw;
     figures.update(now / 1000);
     // no idle sway: a still camera keeps the pen strokes still
     camera.position.copy(view.pos);
@@ -381,5 +399,5 @@ export async function start(room) {
   loading.classList.add('done');
   setTimeout(() => loading.remove(), 800);
   console.info(`[${room.name}] ${backend}`);
-  window.__study = { renderer, scene, camera, goTo, inkParams, ink, view, look, portal, STATIONS, pick, figures, perf };
+  window.__study = { renderer, scene, camera, goTo, inkParams, ink, view, look, portal, STATIONS, pick, figures, perf, warp, warpNow };
 }

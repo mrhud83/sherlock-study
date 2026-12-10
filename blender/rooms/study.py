@@ -18,7 +18,7 @@ OUT = argv[0] if argv else "study_ink.blend"
 
 W, D, H = 6.4, 5.2, 7.0
 S = -2.6                       # the south wall (the door and a second window)
-ZST = -4.4                     # Baker Street, one flight of seventeen steps below the floor
+ZST = -4.4                     # the garden, one flight of seventeen steps below the floor
 begin(W, D, H, S, collections=["01_Shell", "02_Fireplace", "03_Builtins", "04_Window",
                                "05_Station_ThinkingChair", "06_Station_Desk", "07_Station_PuzzleBox",
                                "08_Furniture", "09_Props", "12_Street", "13_Exterior"])
@@ -647,79 +647,144 @@ for k in range(4):
     arm.rotation_euler = (-math.sin(a) * math.pi / 2, math.cos(a) * math.pi / 2, 0)
     lathe(f"Gasolier_Globe_{k}", [(0, 0), (0.05, 0), (0.08, 0.08), (0.06, 0.16), (0.04, 0.18), (0, 0.18)], (ax, ay, gz + 0.12), M["glass"], fu2, 16)
 
-# ================================================================= BAKER STREET, AT NIGHT (outside the east window)
-# The street is one flight below the floor. Across it stands a terrace of tall brick houses with a
-# few windows still lit: a tobacconist's, lodgings to let, and a covered passage beside the shop
-# with a lamp burning somewhere inside it. A man waits under the gas lamp and does not look up.
+# ================================================================= THE COUNTRY, UNDER THE MOON
+# The house stands alone on rising ground. Out of both windows: snow-bound fields falling away,
+# dry-stone walls ruled across them, spindly bare trees, a black wood on the hill, a far church
+# spire and one cottage with a candle still burning. It is very cold. A man stands out in the
+# field, looking at the house; a cat sits on the garden wall.
 stc = C["12_Street"]
 rng = random.Random(221)
-FX = W + 14.0                                         # the opposite building line
-FE = Facade("W", FX)
-box("Street_Road", (W + 0.15, -30, ZST - 0.1), (FX - 2.5, 40, ZST), M["road"], stc)
-box("Street_PavementNear", (W + 0.15, -30, ZST), (W + 2.6, 40, ZST + 0.15), M["stone"], stc)
-box("Street_PavementFar", (FX - 2.5, -30, ZST), (FX, 40, ZST + 0.15), M["stone"], stc)
-for k in range(-8, 11):                               # kerbstones and paving joints
-    box(f"Street_Kerb_{k}", (FX - 2.52, k * 3.6, ZST), (FX - 2.46, k * 3.6 + 3.55, ZST + 0.16), M["stucco"], stc)
-    box(f"Street_KerbNear_{k}", (W + 2.56, k * 3.6, ZST), (W + 2.62, k * 3.6 + 3.55, ZST + 0.16), M["stucco"], stc)
-houses = terrace("House", FE, -18.6, 9, 5.6, ZST, stc, rng, lit=0.22, front=True, passage=(4, 3.95, 5.55, 3.0))
-SHOP, PASSAGE = 3, 4
-for hi, (a0, a1, top) in enumerate(houses):
-    nm = f"House_{hi}"
-    if hi == SHOP:      # the tobacconist's, opposite our window
-        FE.box(f"{nm}_ShopWin", a0 + 0.5, a1 - 2.0, -0.03, 0.01, ZST + 0.6, ZST + 2.7, M["pane_lit"], stc)
-        for k in range(4):
-            aa = a0 + 0.5 + (k + 1) * (a1 - 2.5 - a0) / 5
-            FE.box(f"{nm}_ShopBar_{k}", aa - 0.025, aa + 0.025, -0.06, -0.03, ZST + 0.6, ZST + 2.7, M["sash"], stc)
-        FE.box(f"{nm}_ShopStall", a0 + 0.4, a1 - 1.9, -0.25, 0, ZST + 0.15, ZST + 0.6, M["walnut"], stc)
-        FE.art(f"{nm}_Fascia", "fascia_bradley", a0 + 0.5, a1 - 1.9, -0.2, -0.15, ZST + 2.95, ZST + 3.5, stc, frame=M["coat"])
-    elif hi != PASSAGE:
-        FE.box(f"{nm}_AreaRail", a0, a1 - 1.8, -1.05, -1.0, ZST + 1.0, ZST + 1.05, M["coat"], stc)
-        for k in range(int((a1 - 1.8 - a0) / 0.14)):
-            aa = a0 + 0.05 + k * 0.14
-            FE.box(f"{nm}_AreaSpike_{k}", aa, aa + 0.02, -1.04, -1.02, ZST + 0.15, ZST + 1.15, M["coat"], stc)
-        window(FE, f"{nm}_WG", a0 + 0.9, a0 + 2.2, ZST + 0.9, ZST + 3.0, stc, lit=rng.random() < 0.3)
-    if hi == PASSAGE + 1:
-        FE.art(f"{nm}_ToLet", "sign_lodgings", a0 + 1.25, a0 + 1.85, -0.07, -0.065, ZST + 1.4, ZST + 1.68, stc, frame=M["paper"])
-    if hi == SHOP - 1:
-        FE.art(f"{nm}_StreetName", "sign_baker", a1 - 1.9, a1 - 0.4, -0.03, -0.02, ZST + 3.98, ZST + 4.28, stc, frame=M["paper"])
-# the covered passage: through the arch, a flagged way, damp walls, and a lamp at the far end
-_, P0, P1, PH = (PASSAGE, 3.95, 5.55, 3.0)
-FE.box("Passage_Floor", P0, P1, 0, 11, ZST - 0.05, ZST + 0.02, M["stone"], stc)
-FE.box("Passage_WallL", P0 - 0.3, P0, 0.5, 11, ZST, ZST + 6, M["brick"], stc)
-FE.box("Passage_WallR", P1, P1 + 0.3, 0.5, 11, ZST, ZST + 6, M["brick"], stc)
-FE.box("Passage_Ceiling", P0, P1, 0.5, 6, ZST + PH, ZST + PH + 0.2, M["brick"], stc)
-FE.box("Passage_End", P0 - 0.3, P1 + 0.3, 11, 11.4, ZST, ZST + 6, M["brick"], stc)
-FE.box("Passage_Door", P0 + 0.4, P1 - 0.4, 10.98, 11.0, ZST, ZST + 2.2, M["pane"], stc)
-FE.box("Passage_LampArm", P1 - 0.5, P1, 7.95, 8.05, ZST + 2.7, ZST + 2.75, M["coat"], stc)
-lathe("Passage_Lamp", [(0, 0), (0.08, 0), (0.14, 0.32), (0, 0.32)], FE.p(P1 - 0.5, 8.0, ZST + 2.3), M["lamp_glass"], stc, 4)
-point_light("Passage_Lamp_Flame", FE.p(P1 - 0.5, 8.0, ZST + 2.45), 90, 0.1, (1.0, 0.75, 0.45))
+M.update(snow=mat("snow", 0.95), drystone=mat("drystone", 0.28), hill=mat("far_hill", 0.62),
+         bark=mat("bark", 0.1), pine=mat("pine_black", 0.07), cottage=mat("cottage_wall", 0.8),
+         thatch=mat("roof_dark", 0.2))
+HC = Vector((3.2, 1.0, 0.0))
 
-gas_lamp("Lamp_A", FX - 1.6, 1.4, ZST + 0.15, stc)
-gas_lamp("Lamp_B", FX - 1.6, 13.0, ZST + 0.15, stc)
-gas_lamp("Lamp_C", W + 2.2, -6.0, ZST + 0.15, stc)
-gas_lamp("Lamp_D", W + 2.2, 9.0, ZST + 0.15, stc)
+def smoothstep(a, b, x):
+    t = max(0.0, min(1.0, (x - a) / (b - a)))
+    return t * t * (3 - 2 * t)
 
-# ================================================================= THE MEWS (outside the south window)
-# Our house is on the corner: the side window looks across a yard wall and a cobbled mews to the
-# backs of the next street — sculleries, drainpipes, a stair window lit — and the moon above them.
-FS = Facade("N", S - 16.0)
-box("Mews_Lane", (-20, S - 16.0, ZST - 0.1), (FX, S - 3.8, ZST), M["road"], stc)
-box("Mews_Yard", (-0.2, S - 3.5, ZST - 0.1), (W + 0.15, S - 0.15, ZST), M["stone"], stc)
-box("Mews_YardWall", (-0.5, S - 3.8, ZST), (W + 0.6, S - 3.5, ZST + 2.4), M["brick"], stc)
-box("Mews_YardCoping", (-0.55, S - 3.85, ZST + 2.4), (W + 0.65, S - 3.45, ZST + 2.52), M["stucco"], stc)
-box("Mews_Gate", (4.9, S - 3.82, ZST), (5.9, S - 3.78, ZST + 2.1), M["walnut"], stc)
-box("Mews_Privy", (0.3, S - 3.5, ZST), (1.6, S - 2.4, ZST + 2.2), M["brick"], stc)
-box("Mews_PrivyRoof", (0.2, S - 3.55, ZST + 2.2), (1.7, S - 2.3, ZST + 2.32), M["slate"], stc)
-box("Mews_BackWall", (-0.2, S - 0.15, ZST), (W + 0.15, S, 0), M["brick"], stc)       # our own house, below the window
-terrace("Back", FS, -14.0, 7, 5.2, ZST, stc, rng, lit=0.3, front=False)
-gas_lamp("Lamp_Mews", 2.4, S - 13.6, ZST, stc, power=100)
+def ground(x, y):
+    """Height of the snow: flat round the house, rolling fields, hills rising at the horizon."""
+    dx, dy = x - HC.x, y - HC.y
+    r = math.hypot(dx, dy)
+    th = math.atan2(dy, dx)
+    roll = (1.6 * math.sin(x * 0.045 + 0.7) * math.cos(y * 0.06 - 0.4) + 0.7 * math.sin((x + y) * 0.11)
+            + 0.35 * math.sin(x * 0.23 - y * 0.17))
+    hills = smoothstep(55, 135, r) * (16 + 7 * math.sin(th * 3 + 1.0) + 4 * math.sin(th * 7 - 0.6) + 2 * math.sin(th * 13))
+    dip = -2.2 * smoothstep(12, 40, r) * (1 - smoothstep(40, 80, r))      # the land falls away first
+    return ZST + smoothstep(9, 28, r) * roll + dip + hills
 
-# shadow only: the neighbouring houses on our side of Baker Street (never drawn, never seen)
+# the snow: one grid, finer near the house
+me = bpy.data.meshes.new("Country_Snow")
+bm = bmesh.new()
+xs = [-150 + i * 3.0 for i in range(101)]
+ys = [-150 + j * 3.0 for j in range(101)]
+vs = [[bm.verts.new((x, y, ground(x, y))) for x in xs] for y in ys]
+for j in range(100):
+    for i in range(100):
+        bm.faces.new((vs[j][i], vs[j][i + 1], vs[j + 1][i + 1], vs[j + 1][i]))
+bm.to_mesh(me); bm.free()
+for pg in me.polygons: pg.use_smooth = True
+new_obj("Country_Snow", me, stc, M["snow"])
+box("Country_Garden", (-0.4, S - 3.6, ZST - 0.3), (W + 3.0, D + 0.3, ZST + 0.02), M["snow"], stc)
+box("Country_BackWall", (-0.2, S - 0.15, ZST - 0.3), (W + 0.15, S, 0), M["cottage"], stc)       # our own house, below the windows
+box("Country_EastWall", (W, S - 0.15, ZST - 0.3), (W + 0.15, D + 0.3, 0), M["cottage"], stc)
+
+def drystone(name, pts, h=1.0, step=1.6):
+    """A dry-stone wall along a polyline, sitting on the snow, with a cap of snow along its top."""
+    k = 0
+    for (x0, y0), (x1, y1) in zip(pts, pts[1:]):
+        L = math.hypot(x1 - x0, y1 - y0)
+        n = max(1, int(L / step))
+        for i in range(n):
+            ax, ay = x0 + (x1 - x0) * i / n, y0 + (y1 - y0) * i / n
+            bx, by = x0 + (x1 - x0) * (i + 1) / n, y0 + (y1 - y0) * (i + 1) / n
+            cx, cy = (ax + bx) / 2, (ay + by) / 2
+            z = ground(cx, cy)
+            hh = h * (0.85 + 0.3 * rng.random())
+            seg = box(f"{name}_{k}", (-L / n / 2 - 0.04, -0.28, z - 0.4), (L / n / 2 + 0.04, 0.28, z + hh), M["drystone"], stc)
+            cap = box(f"{name}_Cap_{k}", (-L / n / 2 - 0.05, -0.3, z + hh), (L / n / 2 + 0.05, 0.3, z + hh + 0.09), M["snow"], stc)
+            for o in (seg, cap):
+                o.location = (cx, cy, 0)
+                o.rotation_euler = (0, 0, math.atan2(by - ay, bx - ax))
+            k += 1
+
+# the garden wall under both windows (the cat sits on it), then the field walls
+drystone("Wall_Garden", [(-0.6, S - 3.8), (W + 3.2, S - 3.8), (W + 3.2, D + 0.4)], h=1.5, step=1.2)
+drystone("Wall_A", [(W + 3.2, -14), (30, -9), (52, -2), (78, 4)])
+drystone("Wall_B", [(18, 30), (24, 8), (27, -9)])
+drystone("Wall_C", [(40, 26), (46, 5), (52, -2), (60, -24), (64, -50)])
+drystone("Wall_D", [(-25, -20), (2, -26), (24, -31), (60, -24)])
+drystone("Wall_E", [(-10, -48), (14, -44), (40, -52)])
+
+def bare_tree(name, base, h, seed, lean=0.0):
+    """A Gorey tree: a thin black trunk, and branches that fork, thin and curl into twigs."""
+    tr = random.Random(seed)
+    parts = []
+    def branch(p, d, L, r, depth):
+        q = p + d * L
+        parts.append(rod(f"{name}_{len(parts)}", tuple(p), tuple(q), r, M["bark"], stc, r * 0.62, 6))
+        if depth == 0:
+            return
+        for _ in range(2 if depth > 2 else 3):
+            nd = (d + Vector(((tr.random() - 0.5) * 1.5, (tr.random() - 0.5) * 1.5, tr.random() * 0.35 + 0.1))).normalized()
+            branch(q, nd, L * (0.6 + tr.random() * 0.2), r * 0.62, depth - 1)
+    b0 = Vector(base)
+    trunk = Vector((lean, lean * 0.3, 1.0)).normalized()
+    branch(b0, trunk, h * 0.42, h * 0.025, 4)
+    return join(name, parts, base)
+
+TREES = [(2.2, -16.5, 10.5, 0.12), (7.5, -24, 7.0, -0.2), (-4.5, -21, 6.0, 0.25), (13, -7, 7.5, 0.15), (21, 9.5, 9.0, -0.1), (16, 18, 6.0, 0.2), (29, -3, 8.0, 0.0), (38, 14, 10.0, -0.2),
+         (-2, -14, 8.5, -0.15), (9, -18, 6.5, 0.2), (20, -24, 9.5, 0.1), (-12, -30, 7.0, 0.0), (33, -34, 8.0, -0.1),
+         (47, -12, 7.0, 0.2), (26, 24, 7.5, 0.1)]
+for k, (x, y, h, ln) in enumerate(TREES):
+    bare_tree(f"Tree_{k}", (x, y, ground(x, y) - 0.2), h, 40 + k, ln)
+
+# a black wood of pines on the hill to the east, and another to the south-west
+def wood(prefix, cx, cy, n, spread):
+    for k in range(n):
+        x, y = cx + (rng.random() - 0.5) * spread, cy + (rng.random() - 0.5) * spread * 0.6
+        z = ground(x, y)
+        h = 6 + rng.random() * 6
+        cyl(f"{prefix}_{k}", (x, y, z - 0.5), h * 0.2, h, M["pine"], stc, 6, 0.0)
+wood("Wood_E", 98, 22, 34, 46)
+wood("Wood_SW", -38, -95, 26, 50)
+wood("Wood_SE", 70, -78, 16, 30)
+
+# the church on the far hill to the south-east, its spire against the sky
+cx_, cy_ = -9.0, -96.0
+gz_ = ground(cx_, cy_)
+box("Church_Nave", (cx_ - 7, cy_ - 2.6, gz_ - 0.5), (cx_ + 4, cy_ + 2.6, gz_ + 6.0), M["cottage"], stc)
+prism("Church_Roof", [(-2.8, 6.0), (2.8, 6.0), (0, 9.0)], cx_ - 7.2, cx_ + 4.2, M["thatch"], stc).location = (0, cy_, gz_)
+box("Church_Tower", (cx_ + 4, cy_ - 2.2, gz_ - 0.5), (cx_ + 8.4, cy_ + 2.2, gz_ + 13.0), M["cottage"], stc)
+cyl("Church_Spire", (cx_ + 6.2, cy_, gz_ + 13.0), 2.6, 13.0, M["thatch"], stc, 4, 0.0).rotation_euler = (0, 0, math.pi / 4)
+
+# a cottage across the fields, one window still lit, smoke of a banked fire going straight up
+kx, ky = 58.0, 16.0
+kz = ground(kx, ky)
+box("Cottage_Wall", (kx, ky - 4.0, kz - 0.5), (kx + 4.5, ky + 4.0, kz + 3.2), M["cottage"], stc)
+prism("Cottage_Roof", [(-4.4, 3.2), (4.4, 3.2), (0, 6.4)], kx - 0.3, kx + 4.8, M["thatch"], stc).location = (0, ky, kz)
+box("Cottage_Chimney", (kx + 1.6, ky + 2.0, kz + 4.0), (kx + 2.4, ky + 2.8, kz + 7.2), M["cottage"], stc)
+box("Cottage_Window", (kx - 0.03, ky - 1.2, kz + 1.0), (kx + 0.02, ky + 0.2, kz + 2.2), M["pane_lit"], stc)
+box("Cottage_Door", (kx - 0.03, ky + 1.4, kz - 0.1), (kx + 0.02, ky + 2.6, kz + 2.2), M["pane"], stc)
+point_light("Cottage_Candle", (kx - 0.6, ky - 0.5, kz + 1.6), 120, 0.2, (1.0, 0.75, 0.45))
+for k in range(9):
+    sphere(f"Cottage_Smoke_{k}", (kx + 2.0 + 0.15 * math.sin(k), ky + 2.4, kz + 7.8 + k * 1.3), 0.5 + k * 0.12, M["snow"], stc, segs=(10, 6))
+
+# a gate in the near wall, with a lantern left hanging on its post
+gx, gy = W + 3.2, 6.5
+box("Gate_Post", (gx - 0.15, gy - 0.15, ZST), (gx + 0.15, gy + 0.15, ZST + 2.0), M["drystone"], stc)
+for k in range(5):
+    box(f"Gate_Bar_{k}", (gx - 0.05, gy + 0.2, ZST + 0.3 + k * 0.28), (gx + 0.05, gy + 2.6, ZST + 0.38 + k * 0.28), M["walnut"], stc)
+
+# shadow only: the rest of the house, north of the room (never drawn, never seen)
 box("Occluder_North", (-0.3, D + 0.3, ZST), (W + 0.15, 40, H + 4.0), M["brick"], stc)
 
 # ---- the people, drawn as Gorey drew them; the viewer moves them a frame at a time
-person("Person_Watcher", "gent", (FX - 1.95, 1.9, ZST + 0.15), -90, hat="bowler", umbrella="open")
-cat("Cat_Wall", (3.4, S - 15.0, ZST + 2.55), 180)     # on a scullery roof across the mews
+person("Person_Watcher", "gent", (21.5, 3.2, ground(21.5, 3.2)), -90, hat="top", umbrella="furled")
+box("Wall_Pier", (3.25, S - 4.15, ZST - 0.3), (3.95, S - 3.45, ZST + 1.85), M["drystone"], stc)
+box("Wall_PierCap", (3.2, S - 4.2, ZST + 1.85), (4.0, S - 3.4, ZST + 1.95), M["snow"], stc)
+cat("Cat_Wall", (3.6, S - 3.8, ZST + 1.95), 0)     # on the garden-wall pier, facing the house
 
 # ================================================================= the sky
 exc = C["13_Exterior"]
@@ -727,12 +792,12 @@ exc = C["13_Exterior"]
 # round the moon), its faces turned inward
 dome = sphere("Exterior_SkyDome", (3.2, 1.0, 0.0), 160.0, M["sky_dome"], exc, segs=(48, 24))
 bm = bmesh.new(); bm.from_mesh(dome.data); bmesh.ops.reverse_faces(bm, faces=bm.faces); bm.to_mesh(dome.data); bm.free()
-MOON = Vector((-30.0, S - 45.0, 30.0))          # low in the west-south-west
+MOON = Vector((16.0, -62.0, 15.0))              # low in the south, over the fields
 sphere("Exterior_Moon", tuple(MOON), 2.6, M["moon"], exc, segs=(32, 16))
 
 # ================================================================= LIGHTING (for the bake)
 # A quarter past four in the morning: the lamps and the fire light the room; the moon, low in the
-# south-west, comes in at the side window and lights the far side of Baker Street.
+# south, lies white on the snow and throws the trees' shadows long toward the house.
 sun_light("Moon", Vector((3.2, 1.0, 0.0)) - MOON, 8.0, 0.4)
 world_light(0.006)
 area_light("Window_Sky", (W - 0.05, 2.9, 3.1), (-1, 0, 0), 5, 1.3, 4.6)

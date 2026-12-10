@@ -50,18 +50,35 @@ export const inkParams = {
 // hash() takes an unsigned seed, so keep the inputs positive
 const h3 = (a, b, c) => hash(a.add(8192).mul(131.0).add(b.add(8192).mul(7.0)).add(c));
 
+/** Smooth value noise in 2D (0..1). */
+export function vnoise2(p) {
+  const i = floor(p), f = fract(p);
+  const u = f.mul(f).mul(f.mul(-2).add(3));
+  const c = (dx, dy) => h3(i.x.add(dx), i.y.add(dy), float(3));
+  return mix(mix(c(0, 0), c(1, 0), u.x), mix(c(0, 1), c(1, 1), u.x), u.y);
+}
+/** Smooth value noise in 3D (0..1), for gestural tone boundaries in world space. */
+function vnoise3(p) {
+  const i = floor(p), f = fract(p);
+  const u = f.mul(f).mul(f.mul(-2).add(3));
+  const c = (dx, dy, dz) => h3(i.x.add(dx), i.y.add(dy), i.z.add(dz).add(8192).mul(17.0));
+  const z0 = mix(mix(c(0, 0, 0), c(1, 0, 0), u.x), mix(c(0, 1, 0), c(1, 1, 0), u.x), u.y);
+  const z1 = mix(mix(c(0, 0, 1), c(1, 0, 1), u.x), mix(c(0, 1, 1), c(1, 1, 1), u.x), u.y);
+  return mix(z0, z1, u.z);
+}
+
 /**
  * One family of hand-drawn hatching: parallel strokes `spacing` metres apart along `dir`, each
  * broken into dashes that wander, bend and taper, about `wFrac` of the spacing wide.
  * `presence` (0..1) is the chance a dash gets drawn, so light tones read as sparse, broken lines.
  * `fp` is metres per render pixel; widths and antialiasing are worked out in pixels.
  */
-function strokes(q, dir, spacing, fp, presence, wFrac, salt) {
+function strokes(q, dir, spacing, fp, presence, wFrac, salt, segMin = 22, segVar = 18) {
   const perp = vec2(dir.y.negate(), dir.x);
   const c = dot(q, perp).div(spacing);
   const k = floor(c);
   const along = dot(q, dir);
-  const segLen = spacing.mul(h3(k, float(0), float(salt)).mul(18).add(22));      // long, confident strokes
+  const segLen = spacing.mul(h3(k, float(0), float(salt)).mul(segVar).add(segMin));
   const sc = along.div(segLen).add(h3(k, float(1), float(salt)));
   const seg = floor(sc);
   const t = fract(sc);
@@ -137,7 +154,9 @@ export function createInkMaterial({ lightmap, lightScale = 1, patterns, decals, 
     // indoors, the light of lamps and fire at table height fades toward the high ceiling: the upper
     // walls and ceiling sink into hatching (positionWorld.y is height in metres)
     const falloff = mix(float(1), float(1).sub(smoothstep(2.2, 7.0, positionWorld.y).mul(0.45)), ink.w);
-    const value = albedo.mul(shade).mul(falloff).toVar();
+    // out of doors at night, dark things are silhouettes against the snow: never lighter than their own
+    // tone (thin branches would otherwise pick up the snow's light from the lightmap)
+    const value = albedo.mul(shade).mul(falloff).min(mix(float(1), albedo.mul(0.5), outdoor.mul(smoothstep(0.4, 0.2, albedo)))).toVar();
     // the sky dome: drawn by direction, not position — darkest overhead, paler toward the
     // horizon, and a glow of pale paper round the moon
     const isSky = is(PAT.SKY);
@@ -148,18 +167,31 @@ export function createInkMaterial({ lightmap, lightScale = 1, patterns, decals, 
     const skyTone = mix(inkParams.skyHorizon, inkParams.skyZenith, smoothstep(0.0, 0.7, elev)).add(glow.mul(inkParams.moonGlow));
     value.assign(select(isSky, clamp(skyTone, 0, 1), value));
     value.assign(select(is(PAT.SOOT), float(0.02), value));
-    // labelled art (spines, pictures, signs) keeps its own drawing legible: hatch it lightly
-    // Nothing goes solid black. As in Gorey's plates, the darkest things are the most densely crossed
-    // lines, with paper still showing between them; black stuff (ebony, soot) is only a little denser.
-    const deepest = mix(float(0.905), float(0.94), smoothstep(0.16, 0.04, albedo));
-    const dark = clamp(float(0.94).sub(value).div(0.86), 0, 1).min(deepest).mul(select(is(PAT.ATLAS), 0.45, 1.0)).toVar();
+    // ---- the drawing's tone, as Gorey and an engraver of the Obra Dinn sort would ink it: no
+    // gradual shading but a few graphic bands. Lit things are bare paper, half-tone is a scatter of
+    // short strokes, shadow is a field of fine close little lines, and the deepest dark goes solid.
+    // The band edges wander (world-space noise), so the light falls in gestures, not gradients.
+    const wob = vnoise3(positionWorld.mul(1.3)).sub(0.5).mul(0.1).add(vnoise3(positionWorld.mul(5.1)).sub(0.5).mul(0.035));
+    const t = value.add(wob.mul(select(isSky, 0.4, 1.0))).toVar();
+    const artK = select(is(PAT.ATLAS), 0.45, 1.0);
+    const bandLight = smoothstep(0.62, 0.56, t).mul(artK);          // a few little strokes
+    const bandMid = smoothstep(0.44, 0.39, t).mul(artK);            // close fine lines
+    const bandCross = smoothstep(0.16, 0.11, t).mul(artK);          // a second family, at a shallow angle
+    // only things that are black in themselves (coats, ebony, soot, the night wood) go solid
+    const bandSolid = smoothstep(0.1, 0.07, mix(t, value, smoothstep(0.2, 0.1, albedo))).mul(smoothstep(0.2, 0.1, albedo)).mul(select(is(PAT.ATLAS), 0.0, 1.0));
 
     // ---- hatch plane: world coordinates on the dominant axis of the surface normal
     const n = normalWorld.abs();
     const p = positionWorld;
     const isY = n.y.greaterThan(max(n.x, n.z));
     const isX = n.x.greaterThan(n.z);
-    const q = select(isSky, vec2(azim, elev).mul(60.0), select(isY, p.xz, select(isX, p.zy, p.xy))).toVar();
+    // out of doors, level ground is hatched in lines radiating from the eye (log-polar), as one draws
+    // a field running away: their spacing on screen hardly changes with distance, so they never
+    // crowd into grey. The seam (atan2 at -x) lies behind the house, toward the west.
+    const rel = p.xz.sub(cameraPosition.xz);
+    const polar = vec2(atan(rel.y, rel.x).mul(14.0), log2(length(rel).max(0.05)).mul(9.7));
+    const groundOut = isY.and(outdoor.greaterThan(0.5)).and(isSky.not());
+    const q = select(isSky, vec2(azim, elev).mul(60.0), select(groundOut, polar, select(isY, p.xz, select(isX, p.zy, p.xy)))).toVar();
     // metres per pixel, and the stroke spacing that keeps pen lines ~strokePx apart
     const fp = max(length(fwidth(q)).mul(0.7071), 1e-5).toVar();
     const BASE = 0.003;
@@ -169,32 +201,27 @@ export function createInkMaterial({ lightmap, lightScale = 1, patterns, decals, 
     const sp0 = exp2(l0).mul(BASE);
     const sp1 = sp0.mul(2);
 
-    // primary strokes run along the floorboards on floors and horizontally elsewhere, with a
-    // slight per-material tilt so neighbouring surfaces don't line up like a machine drew them
-    const tilt = hash(albedo.mul(997).add(pid.mul(31)).add(64)).sub(0.5).mul(0.22);
-    const a0 = select(isY.and(isSky.not()), float(Math.PI / 2), float(0)).add(tilt);
+    // Gorey's direction: walls and upright things in close vertical lines, floors along the boards,
+    // the night sky in long horizontals. A slight per-material tilt keeps it a hand, not a machine.
+    const tilt = hash(albedo.mul(997).add(pid.mul(31)).add(64)).sub(0.5).mul(0.16);
+    const a0 = select(isSky, float(0), float(Math.PI / 2)).add(select(groundOut, float(0), tilt));
     const d0 = vec2(cos(a0), sin(a0));
-    // as an engraver builds tone: along the form, then across at ~43 degrees, then nearly square to
-    // the first (diamonds, never the triangles three 60-degree families make)
-    const a1 = a0.add(0.75), a2 = a0.add(1.48);
-    const d1 = vec2(cos(a1), sin(a1)), d2 = vec2(cos(a2), sin(a2));
-    const half = vec2(d0.y.negate(), d0.x);
+    const a1 = a0.add(0.42);       // close to the first: deeper shadow reads denser, never as a grid
+    const d1 = vec2(cos(a1), sin(a1));
 
-    const pres1 = smoothstep(0.03, 0.32, dark), pres2 = smoothstep(0.3, 0.56, dark);
-    const pres3 = smoothstep(0.52, 0.76, dark), pres4 = smoothstep(0.72, 0.9, dark), pres5 = smoothstep(0.86, 0.94, dark);
     const hatchAt = (sp) => {
-      const L1 = strokes(q, d0, sp, fp, pres1, dark.mul(0.1).add(0.12), 1);
-      // in the deepest shadow the pen presses harder: strokes thicken, so it is dark but never solid
-      const heavy = pres5.mul(0.9).add(1.0);
-      const L2 = strokes(q, d1, sp.mul(1.07), fp, pres2, heavy.mul(0.14), 2);
-      const L3 = strokes(q, d2, sp.mul(0.94), fp, pres3, heavy.mul(0.14), 3);
-      const L4 = strokes(q.add(half.mul(sp.mul(0.5))), d0, sp, fp, pres4, heavy.mul(0.16), 4);
-      // the deepest shadow: one more crossing, the other diagonal, still with paper between
-      const a3 = a0.sub(0.75);
-      const L5 = strokes(q, vec2(cos(a3), sin(a3)), sp.mul(1.03), fp, pres5, heavy.mul(0.15), 5);
-      return L1.oneMinus().mul(L2.oneMinus()).mul(L3.oneMinus()).mul(L4.oneMinus()).mul(L5.oneMinus()).oneMinus();
+      // half-tone: sparse, short, broken strokes, twice as far apart
+      const L1 = strokes(q, d0, sp.mul(2.0), fp, bandLight.mul(0.55).add(bandMid.mul(0.45)), float(0.11), 1, 5, 9);
+      // shadow: the field of fine little lines, close together
+      const L2 = strokes(q.add(vec2(0.37, 0.11).mul(sp)), d0, sp, fp, bandMid.mul(0.97), float(0.15), 2, 7, 12);
+      // deeper: a second family across, short and quick
+      const L3 = strokes(q, d1, sp.mul(1.1), fp, bandCross.mul(0.85), float(0.16), 3, 6, 10);
+      return L1.oneMinus().mul(L2.oneMinus()).mul(L3.oneMinus()).oneMinus().max(bandSolid);
     };
     const hatch = mix(hatchAt(sp0), hatchAt(sp1), fade).toVar();
+    // the ornament (wallpaper, upholstery, rug, boards, brick) is drawn only where the light leaves
+    // it: under a lamp it dissolves into bare paper, which is what keeps the plate abstract
+    const ornament = smoothstep(0.72, 0.42, t).mul(0.7);
 
     // ---- patterns and decals (ink coverage 0..1)
     const pat = texture(patterns, uv0.div(0.4)).x.oneMinus().mul(select(is(PAT.DAMASK), 1.0, 0.0))
@@ -221,7 +248,7 @@ export function createInkMaterial({ lightmap, lightScale = 1, patterns, decals, 
     const bed = rule(uv0.y, 0.075, fpu, 0.7);
     const perp = rule(uv0.x.add(mod(course, 2).mul(0.1125)), 0.225, fpu, 0.7);
     const brick = max(bed, perp).mul(0.8).mul(select(is(PAT.BRICK), 1.0, 0.0));
-    const extra = clamp(pat.add(dec).add(floorInk).add(fringe).add(art).add(brick), 0, 1);
+    const extra = clamp(pat.add(floorInk).add(fringe).add(brick).mul(ornament).add(dec).add(art), 0, 1);
 
     const coverage = hatch.oneMinus().mul(extra.oneMinus()).oneMinus();
     let col = mix(color(PAPER), color(INK), coverage);
@@ -255,6 +282,36 @@ export function createPaperMaterial() {
   return m;
 }
 
+/**
+ * The expressive perspective: a screen-space remap (destination uv -> where to sample the render).
+ * A fisheye bulge, verticals that converge upward (the room towers), and a lean and bow that change
+ * from place to place. Mirrored in JS by warpUV() so presses land where they look.
+ *   w = {barrel, key, lean, bow}; aspect = width / height
+ */
+export const warp = {
+  barrel: uniform(0.0), key: uniform(0.0), lean: uniform(0.0), bow: uniform(0.0), aspect: uniform(0.56),
+};
+const BARREL_NORM = 0.35;
+function warpNode(uvc) {
+  const e = uvc.sub(0.5).mul(2);
+  // screenUV runs downward; "up" is -y
+  const up = e.y.negate();
+  const ex = e.x.mul(warp.aspect);
+  const r2 = ex.mul(ex).add(e.y.mul(e.y));
+  const k = warp.barrel.mul(r2).add(1).div(warp.barrel.mul(BARREL_NORM).add(1));
+  const sx = e.x.mul(k).mul(warp.key.mul(up).add(1)).add(warp.lean.mul(up)).add(warp.bow.mul(up.mul(up).sub(0.33)));
+  const sy = e.y.mul(k);
+  return vec2(sx, sy).mul(0.5).add(0.5);
+}
+/** The same remap in JS: uv in 0..1 (y down) -> uv to sample (and so to raycast). */
+export function warpUV(u, v, w) {
+  const ex0 = (u - 0.5) * 2, ey = (v - 0.5) * 2, up = -ey;
+  const ex = ex0 * w.aspect;
+  const k = (1 + w.barrel * (ex * ex + ey * ey)) / (1 + w.barrel * BARREL_NORM);
+  const sx = ex0 * k * (1 + w.key * up) + w.lean * up + w.bow * (up * up - 0.33);
+  return [sx * 0.5 + 0.5, ey * k * 0.5 + 0.5];
+}
+
 export function createInkPipeline(renderer, scene, camera) {
   const pipeline = new THREE.RenderPipeline(renderer);
   const scenePass = pass(scene, camera);
@@ -269,42 +326,61 @@ export function createInkPipeline(renderer, scene, camera) {
   const idsTex = scenePass.getTextureNode('ids');
   const depthTex = scenePass.getTextureNode('depth');
   const lineWidth = uniform(1.0);
+  const fadeEdge = uniform(1.0);      // 1: the drawing runs out toward the edges of the sheet
 
   const debug = uniform(0);   // 0 final, 1 colour, 2 edges, 3 normals, 4 ids
   pipeline.outputNode = Fn(() => {
-    const uvc = screenUV;
-    // a slow wobble so outlines look drawn, not ruled
-    const wob = vec2(sin(uvc.y.mul(83.0).add(uvc.x.mul(7.0))), sin(uvc.x.mul(71.0).add(uvc.y.mul(5.0)))).mul(0.22);
-    const px = vec2(1).div(screenSize).mul(lineWidth);
-    const at = (o) => uvc.add(o.add(wob).mul(px));
+    const dest = screenUV;
+    const pix = dest.mul(screenSize);
+    const uvc = warpNode(dest).toVar();
+    // a drawn line: it wanders (low-frequency noise, not a ruled sine), swells and thins as the pen
+    // presses and lifts, and breaks off here and there
+    const wob = vec2(vnoise2(pix.div(38.0)), vnoise2(pix.div(38.0).add(vec2(41.0, 17.0)))).sub(0.5).mul(2.6)
+      .add(vec2(vnoise2(pix.div(9.0).add(7.0)), vnoise2(pix.div(9.0).add(93.0))).sub(0.5).mul(0.5));
+    const press = vnoise2(pix.div(55.0).add(vec2(300.0, 11.0))).mul(1.15).add(0.55);
+    const px = vec2(1).div(screenSize).mul(lineWidth).mul(press);
+    const at = (o, s = 1) => uvc.add(o.mul(s).add(wob).mul(px));
     const invZ = (u) => float(-1).div(perspectiveDepthToViewZ(depthTex.sample(u).x, cameraNear, cameraFar));
 
-    const iz = invZ(uvc);
-    const izL = invZ(at(vec2(-1, 0))), izR = invZ(at(vec2(1, 0)));
-    const izD = invZ(at(vec2(0, -1))), izU = invZ(at(vec2(0, 1)));
+    const iz = invZ(at(vec2(0, 0)));
+    // silhouettes get the bolder line, as a contour does
+    const S = 1.7;
+    const izL = invZ(at(vec2(-1, 0), S)), izR = invZ(at(vec2(1, 0), S));
+    const izD = invZ(at(vec2(0, -1), S)), izU = invZ(at(vec2(0, 1), S));
     // 1/z is linear across a plane on screen, so its Laplacian is ~0 except at edges and creases
     const lap = max(abs(izL.add(izR).sub(iz.mul(2))), abs(izD.add(izU).sub(iz.mul(2)))).div(iz);
-    const eDepth = smoothstep(0.01, 0.035, lap);
+    const eDepth = smoothstep(0.012, 0.04, lap);
 
-    const nC = unpackRGBToNormal(normalTex.sample(uvc).xyz);
+    const c0 = at(vec2(0, 0));
+    const nC = unpackRGBToNormal(normalTex.sample(c0).xyz);
     const nDiff = (o) => dot(nC, unpackRGBToNormal(normalTex.sample(at(o)).xyz)).oneMinus();
-    const eNormal = smoothstep(0.12, 0.35, max(max(nDiff(vec2(1, 0)), nDiff(vec2(-1, 0))), max(nDiff(vec2(0, 1)), nDiff(vec2(0, -1)))));
+    const eNormal = smoothstep(0.14, 0.4, max(max(nDiff(vec2(1, 0)), nDiff(vec2(-1, 0))), max(nDiff(vec2(0, 1)), nDiff(vec2(0, -1)))));
 
-    const idC = idsTex.sample(uvc).xy;
+    const idC = idsTex.sample(c0).xy;
     const idDiff = (o) => length(idsTex.sample(at(o)).xy.sub(idC));
     const eIds = smoothstep(0.015, 0.04, max(max(idDiff(vec2(1, 0)), idDiff(vec2(-1, 0))), max(idDiff(vec2(0, 1)), idDiff(vec2(0, -1)))));
 
-    const edge = max(max(eDepth, eNormal), eIds).mul(idsTex.sample(uvc).z.oneMinus());
+    // the pen lifts: short gaps along the inner lines; contours break less often
+    const lift = smoothstep(0.2, 0.3, vnoise2(pix.div(14.0).add(vec2(0.0, 500.0))));
+    const edge = max(eDepth.mul(lift.mul(0.6).add(0.4)), max(eNormal, eIds).mul(lift)).mul(idsTex.sample(uvc).z.oneMinus());
     const base = colorTex.sample(uvc).xyz;
-    const inked = mix(base, color(INK), edge.mul(0.9));
 
-    // paper: fine grain plus soft mottling
-    const pix = uvc.mul(screenSize);
-    const grain = hash(floor(pix.x).add(floor(pix.y).mul(1931.0))).sub(0.5).mul(0.04);
-    const mott = sin(uvc.x.mul(9.0).add(sin(uvc.y.mul(7.0)))).mul(sin(uvc.y.mul(11.0))).mul(0.012);
-    // no paper grain on the letter's page, so it matches the live page laid over it exactly
-    const isLetter = abs(idsTex.sample(uvc).y.sub(PAT.LETTER / 32)).lessThan(0.008);
-    const final = select(isLetter, inked, inked.mul(float(1).add(grain).add(mott)));
+    // ---- the sheet: no frame. The drawing runs out toward the edges in an irregular, sketched
+    // margin; the hatching gives out first, the outlines carry on a little further
+    const e = dest.sub(0.5).mul(2);
+    const sq = e.x.mul(e.x).mul(e.x.mul(e.x)).add(e.y.mul(e.y).mul(e.y.mul(e.y))).pow(0.25);
+    const ragged = vnoise2(dest.mul(vec2(3.0, 4.0)).add(11.0)).sub(0.5).mul(0.22)
+      .add(vnoise2(dest.mul(vec2(13.0, 17.0))).sub(0.5).mul(0.09));
+    const rr = sq.add(ragged);
+    const inside = uvc.x.greaterThan(0).and(uvc.x.lessThan(1)).and(uvc.y.greaterThan(0)).and(uvc.y.lessThan(1));
+    const m = mix(float(1), smoothstep(1.0, 0.7, rr), fadeEdge).mul(select(inside, 1.0, 0.0));
+    // the strokes give out one by one: streaks the width of a pen line and a few dozen pixels long
+    const lw = lineWidth.max(1);
+    const streak = vnoise2(vec2(pix.x.div(lw.mul(2.2)), pix.y.div(lw.mul(48.0))).add(vec2(70.0, 3.0))).sub(0.5).mul(0.7);
+    const keepHatch = smoothstep(0.5, 0.56, m.add(streak));
+    const keepLine = smoothstep(0.18, 0.3, m.add(streak.mul(0.7)));
+    const drawn = mix(color(PAPER), base, keepHatch);
+    const final = mix(drawn, color(INK), edge.mul(keepLine).mul(0.95));
     const dbg = select(debug.equal(1), base,
       select(debug.equal(2), vec3(edge.oneMinus()),
         select(debug.equal(3), normalTex.sample(uvc).xyz,
@@ -312,5 +388,5 @@ export function createInkPipeline(renderer, scene, camera) {
     return vec4(dbg, 1);
   })();
 
-  return { pipeline, lineWidth, debug };
+  return { pipeline, lineWidth, debug, fadeEdge };
 }

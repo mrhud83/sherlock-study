@@ -32,7 +32,7 @@ os.makedirs(TEX_DIR, exist_ok=True)
 
 SAMPLES = 16 if QUICK else 128
 RES_DIV = 4 if QUICK else 1
-ATLAS_RES = {"Shell": 2048, "FireplaceBuiltins": 1024, "Furniture": 2048, "Props": 1024, "Street": 1024}
+ATLAS_RES = {"Shell": 2048, "FireplaceBuiltins": 1024, "Furniture": 2048, "Props": 1024, "Street": 2048}
 MARGIN_PX = 16
 DECALS = {8, 9, 10, 11, 12, 15, 17}  # TREE, BOTANICAL, BOX_FRONT, BOX_TOP, NOTE, ATLAS, LETTER
 PAT_ATLAS = 15
@@ -69,6 +69,9 @@ PEOPLE = [o for o in scene.objects if o.type == "MESH" and "People" in {c.name f
 # movables (the violin, its bow, the hands that pick them up): indoors, unbaked, exported whole
 MOVABLES = [o for o in scene.objects if o.type == "MESH" and "Movables" in {c.name for c in o.users_collection}]
 OCCLUDERS = [o for o in scene.objects if o.type == "MESH" and o.name.startswith("Occluder_")]
+# the sky dome and the moon's disc are drawn, not lit: they must not stand in the moonlight's way
+for o in EXTERIOR:
+    o.visible_shadow = False
 OUTDOOR = {o.name for o in scene.objects if o.type == "MESH" and
            ({c.name for c in o.users_collection} & {"12_Street", "13_Exterior", "People"} or o in EXTERIOR)}
 
@@ -205,15 +208,13 @@ def never_seen(f):
             (n.y > 0.5 and c.y > D + EPS) or (n.y < -0.5 and c.y < S - EPS) or
             (n.z > 0.5 and c.z > H + EPS) or (n.z < -0.5 and c.z < 0.006))
 def never_seen_street(f):
-    # Outside is only ever seen from inside the room: Baker Street (east) through the east window,
-    # the mews (south) through the side window. Faces turned away from the room, and undersides
-    # below eye level, are never seen.
+    # Outside is only ever seen from inside the room, through the east and south windows. Faces
+    # turned away from the room, and undersides below eye level, are never seen.
     c, n = f.calc_center_median(), f.normal
     if n.z < -0.5 and c.z < 1.0:
         return True
-    if c.x < W + 0.3 and c.y < S:          # the mews
-        return n.y < -0.5 or (n.x > 0.5 and c.x > W)
-    return n.x > 0.5
+    away = c - Vector((3.2, 1.0, 1.6))
+    return away.length > 1e-3 and n.dot(away.normalized()) > 0.35
 for name, o in joined.items():
     bm = bmesh.new(); bm.from_mesh(o.data)
     test = never_seen_street if name == "Street" else never_seen

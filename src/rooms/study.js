@@ -15,7 +15,7 @@ const STATIONS = [
     caption: 'The sitting-room, at a quarter past four in the morning. Everything in it is evidence; press whatever interests you.' },
   { slug: 'chair', label: 'The Chair', plate: true, pos: [2.3, -0.35, 1.45], at: [0.85, 2.05, 0.95], fov: 56,
     caption: 'The chair. It was, he said, quite a three-pipe problem.' },
-  { slug: 'desk', label: 'The Desk', plate: true, pos: [5.08, 1.45, 1.22], at: [5.5, 1.45, 0.8], fov: 50, desk: true,
+  { slug: 'desk', label: 'The Desk', plate: true, pos: [5.08, 1.45, 1.22], at: [5.5, 1.45, 0.8], fov: 50, desk: true, warp: { barrel: 0, key: 0, lean: 0, bow: 0 },
     caption: 'The desk, and a letter left on it without a stamp. Press the letter to read it.' },
   { slug: 'box', label: 'The Box', plate: true, pos: [3.4, -0.15, 1.55], at: [3.25, 2.6, 0.7], fov: 54,
     caption: 'The box, which nobody had yet contrived to open. The dial wants six figures, and patience.' },
@@ -23,7 +23,7 @@ const STATIONS = [
   { slug: 'mantel', label: 'The Mantel', pos: [3.32, 2.78, 1.72], at: [3.32, 4.78, 1.56], fov: 56,
     caption: 'The Falls at Reichenbach. Beneath them a skull, resting on The Dynamics of an Asteroid: alas, poor Professor — he knew him, Watson.' },
   { slug: 'window', label: 'The Window', pos: [6.02, 3.25, 1.5], at: [20.4, 3.0, -1.0], fov: 58,
-    caption: 'Baker Street, at night. The man under the lamp has not once looked up at this window, which is how one knows he is watching it.' },
+    caption: 'The fields under snow, and the moon on them. The man standing out by the wall has not once looked away from this window.' },
   { slug: 'monographs', label: 'The Monographs', pos: [1.52, 3.85, 1.55], at: [1.52, 5.2, 1.42], fov: 46,
     caption: 'His monograph upon tobacco ashes, a hundred and forty varieties, and the commonplace index, Volume V: Vampires to Vipers.' },
   { slug: 'reference', label: 'The Reference Shelf', pos: [4.88, 3.85, 1.55], at: [4.88, 5.2, 1.42], fov: 46,
@@ -38,10 +38,10 @@ const STATIONS = [
     caption: 'The moor, with the Grimpen Mire marked plain, and in pencil: the footprints of a gigantic hound.' },
   { slug: 'settee', label: 'The Settee', pos: [4.12, -1.3, 1.22], at: [4.1, -2.08, 0.58], fov: 46,
     caption: 'The violin, left on the settee: a Stradivarius, bought from a broker in the Tottenham Court Road for fifty-five shillings. Press it to play.' },
-  { slug: 'violin', label: 'The Violin', pos: [4.78, -2.12, 1.14], at: [3.0, 4.78, 1.35], fov: 56, sit: true, approach: [4.7, -1.25],
+  { slug: 'violin', label: 'The Violin', pos: [4.78, -2.12, 1.14], at: [3.0, 4.78, 1.35], fov: 56,
     caption: 'Seated on the settee, facing the fire, he plays: slow, in a minor key, for nobody in particular.' },
   { slug: 'backwindow', label: 'The Side Window', pos: [4.62, -1.8, 1.78], at: [3.9, -14.0, -1.4], fov: 60,
-    caption: 'The mews, under the moon. Nobody is about; the cat on the scullery roof has been watching the house for an hour.' },
+    caption: 'The country to the south, white and very cold. The cat on the garden wall has been watching the house for an hour.' },
   { slug: 'portraits', label: 'The Portraits', pos: [5.72, -0.55, 2.2], at: [5.72, -2.6, 2.36], fov: 46,
     caption: 'General Gordon and Henry Ward Beecher, newly framed by the doctor, and regarded by the detective with no interest at all.' },
   { slug: 'sideboard', label: 'The Sideboard', pos: [4.2, -1.4, 1.75], at: [6.4, -1.4, 1.6], fov: 56,
@@ -50,7 +50,7 @@ const STATIONS = [
     caption: 'Radix pedis diaboli: the Devil’s-foot root, pressed and framed. A souvenir of Cornwall, and of very nearly dying there.' },
   { slug: 'dancing', label: 'The Dancing Men', pos: [5.8, 3.95, 2.05], at: [5.8, 5.2, 2.1], fov: 34,
     caption: 'A row of little dancing men, pinned up as one pins a butterfly. They are not, whatever the police said, a child’s drawing.' },
-  { slug: 'woman', label: 'The Photograph', pos: [5.08, 1.45, 1.22], at: [5.95, 1.71, 0.88], fov: 40,
+  { slug: 'woman', label: 'The Photograph', pos: [5.08, 1.45, 1.22], at: [5.95, 1.71, 0.88], fov: 40, warp: { barrel: 0.08, key: 0.04, lean: 0, bow: 0 },
     caption: 'A photograph, propped at the corner of the desk where he can see it. To him she is always the woman.' },
 ];
 
@@ -94,8 +94,6 @@ const OBSTACLES = [
   { rect: [0.0, -2.4, 0.95, -0.7], height: 0.85 },    // the chemistry table
 ];
 
-// Outside: Baker Street (east, x > 6.4) and the mews (south, y < -2.6). FX is the far building line.
-const FX = 20.4, S = -2.6;
 const FIGURES = [
   { name: 'Person_Watcher', idle: { sway: 0.02, fps: 3, look: 0.12 } },
   { name: 'Cat_Wall', idle: { sway: 0.0, fps: 2, look: 0.5 } },
@@ -113,12 +111,15 @@ export default {
   movables: ['Violin'],
   performance: { hotspot: 'violin', station: 'violin', instrument: 'Violin', bow: 'Violin_Bow', audio: 'audio/violin.mp3' },
   eye: 1.62,
+  // the drawing's perspective, pushed: a fisheye swell, the room towering (verticals converging
+  // upward), and a lean and a bow that differ from place to place
+  warp: { barrel: 0.22, key: 0.16, lean: 0.06, bow: 0.07 },
   // a slow, small glance left and right on first arrival
   intro: { delay: 1200, duration: 7000, amplitude: 0.26 },
   // night: deep shadow indoors with lit pools kept bright; outside darker still, a little mist, and
-  // the moon low in the south-west (its direction from the room, three.js axes)
-  ink: { exposure: 1.25, gamma: 1.05, outdoorExposure: 1.7, outdoorGamma: 1.7, fogNear: 10, fogFar: 120, fogMax: 0.22, fogMin: 0.0,
-    unlitLight: 0.36, propLight: 0.62, skyZenith: 0.12, skyHorizon: 0.36, moonGlow: 0.6, moonDir: [-0.224, 0.419, 0.88] },
+  // the moon low in the south (its direction from the room, three.js axes)
+  ink: { exposure: 1.5, gamma: 1.35, outdoorExposure: 1.2, outdoorGamma: 1.5, fogNear: 10, fogFar: 120, fogMax: 0.1, fogMin: 0.0,
+    unlitLight: 0.36, propLight: 0.62, skyZenith: 0.1, skyHorizon: 0.3, moonGlow: 0.6, moonDir: [0.194, 0.227, 0.954] },
   portal: {
     anchor: 'GAME_LETTER', station: 'desk', hotspot: 'letter',
     url: 'https://mrhud83.github.io/dead-giveaway/', title: 'Dead Giveaway', back: 'Back to the study',
