@@ -17,13 +17,13 @@ import {
   positionLocal, fwidth, fract, abs, min, max, clamp, mix, smoothstep, select, sin, cos, floor, dot,
   time, mrt, output, normalView, packNormalToRGB, unpackRGBToNormal, pass, screenUV, screenSize,
   perspectiveDepthToViewZ, cameraNear, cameraFar, hash, length, log2, exp2,
-  modelWorldMatrix, modelWorldMatrixInverse, cameraPosition, mod, normalize, asin, atan,
+  modelWorldMatrix, modelWorldMatrixInverse, cameraPosition, mod, normalize, asin, atan, positionView,
 } from 'three/tsl';
 
 export const PAT = {
   PLAIN: 0, DAMASK: 1, FLEUR: 2, RUG: 3, FLOOR: 4, BOOK: 5, FLAME: 6, PAPER: 7,
   TREE: 8, BOTANICAL: 9, BOX_FRONT: 10, BOX_TOP: 11, NOTE: 12, FRINGE: 13, GLOW: 14,
-  ATLAS: 15, BRICK: 16, LETTER: 17, SKY: 18,
+  ATLAS: 15, BRICK: 16, LETTER: 17, SKY: 18, SOOT: 19, GLASS: 20,
 };
 const linear = (hex) => new THREE.Color(hex);           // sRGB hex -> linear working colour
 export const PAPER = linear('#f2ece0');
@@ -61,19 +61,21 @@ function strokes(q, dir, spacing, fp, presence, wFrac, salt) {
   const c = dot(q, perp).div(spacing);
   const k = floor(c);
   const along = dot(q, dir);
-  const segLen = spacing.mul(h3(k, float(0), float(salt)).mul(16).add(14));
+  const segLen = spacing.mul(h3(k, float(0), float(salt)).mul(18).add(22));      // long, confident strokes
   const sc = along.div(segLen).add(h3(k, float(1), float(salt)));
   const seg = floor(sc);
   const t = fract(sc);
   const r1 = h3(k, seg, float(salt + 11));
   const r2 = h3(k, seg, float(salt + 23));
   const r3 = h3(k, seg, float(salt + 37));
-  const bend = sin(t.mul(Math.PI)).mul(r3.sub(0.5)).mul(0.16);   // a slight bow, not a wobble
-  const offset = r2.sub(0.5).mul(0.18).add(bend);
+  const bend = sin(t.mul(Math.PI)).mul(r3.sub(0.5)).mul(0.1);    // a slight bow, not a wobble
+  const offset = r2.sub(0.5).mul(0.1).add(bend);                    // evenly ruled, as by a steady hand
   const distPx = abs(c.sub(k).sub(0.5).sub(offset)).mul(spacing).div(fp);
   const spacingPx = spacing.div(fp);
   const taper = sin(t.mul(Math.PI)).max(0).pow(0.6);
-  const wPx = spacingPx.mul(wFrac).mul(taper.mul(0.5).add(0.5)).mul(r1.mul(0.3).add(0.85)).max(0.35);
+  // pen pressure: a touch of ink pooled where the nib lands, swelling through the stroke, lifting off at the end
+  const press = taper.mul(0.45).add(0.55).add(smoothstep(0.08, 0.0, t).mul(0.3));
+  const wPx = spacingPx.mul(wFrac).mul(press).mul(r1.mul(0.25).add(0.88)).max(0.35);
   const ends = smoothstep(0.0, 0.05, t).mul(smoothstep(0.0, 0.05, t.oneMinus()));
   const drawn = select(r1.lessThan(presence), 1.0, 0.0);
   const line = smoothstep(wPx.sub(0.5), wPx.add(0.5), distPx).oneMinus();
@@ -117,11 +119,13 @@ export function createInkMaterial({ lightmap, lightScale = 1, patterns, decals, 
   // pose the flames in world space and map back.
   const step = floor(time.mul(FPS));
   const wpos = modelWorldMatrix.mul(vec4(positionLocal, 1)).xyz;
-  const fh = wpos.y.sub(0.22).max(0);
-  const lean = sin(step.mul(2.39).add(wpos.x.mul(9.0))).mul(0.32)
-    .add(sin(step.mul(1.13).add(wpos.y.mul(8.0))).mul(0.18));
-  const stretch = sin(step.mul(3.1).add(wpos.x.mul(21.0))).mul(0.14).add(1.0);
-  const posed = vec3(wpos.x.add(lean.mul(fh)), fh.mul(stretch).add(0.22), wpos.z);
+  const fh = uv0.x.max(0);                                  // metres above this flame's own base
+  const fsize = uv0.y.max(0.01);                            // and the flame's height
+  const fbase = wpos.y.sub(fh);
+  const lean = sin(step.mul(2.39).add(wpos.x.mul(9.0)).add(wpos.z.mul(5.0))).mul(0.32)
+    .add(sin(step.mul(1.13).add(wpos.z.mul(8.0))).mul(0.18));
+  const stretch = sin(step.mul(3.1).add(wpos.x.mul(21.0)).add(wpos.z.mul(13.0))).mul(0.14).add(1.0);
+  const posed = vec3(wpos.x.add(lean.mul(fh)), fh.mul(stretch).add(fbase), wpos.z.add(lean.mul(fh).mul(0.4)));
   m.positionNode = select(is(PAT.FLAME), modelWorldMatrixInverse.mul(vec4(posed, 1)).xyz, positionLocal);
 
   m.colorNode = Fn(() => {
@@ -140,10 +144,12 @@ export function createInkMaterial({ lightmap, lightScale = 1, patterns, decals, 
     const glow = smoothstep(0.82, 0.997, dot(sdir, inkParams.moonDir.normalize()));
     const skyTone = mix(inkParams.skyHorizon, inkParams.skyZenith, smoothstep(0.0, 0.7, elev)).add(glow.mul(inkParams.moonGlow));
     value.assign(select(isSky, clamp(skyTone, 0, 1), value));
+    value.assign(select(is(PAT.SOOT), float(0), value));
     // labelled art (spines, pictures, signs) keeps its own drawing legible: hatch it lightly
     // Only truly black stuff (ebony, soot, glass at night) goes solid; everything else, however deep
     // in shadow, stays dense cross-hatching so its form still reads.
-    const deepest = mix(float(0.905), float(1.0), smoothstep(0.16, 0.06, albedo));
+    // (out of doors, at night, shadow may go all the way to black: that is where the drama is)
+    const deepest = max(mix(float(0.905), float(1.0), smoothstep(0.16, 0.06, albedo)), outdoor);
     const dark = clamp(float(0.94).sub(value).div(0.86), 0, 1).min(deepest).mul(select(is(PAT.ATLAS), 0.45, 1.0)).toVar();
 
     // ---- hatch plane: world coordinates on the dominant axis of the surface normal
@@ -166,7 +172,9 @@ export function createInkMaterial({ lightmap, lightScale = 1, patterns, decals, 
     const tilt = hash(albedo.mul(997).add(pid.mul(31)).add(64)).sub(0.5).mul(0.22);
     const a0 = select(isY.and(isSky.not()), float(Math.PI / 2), float(0)).add(tilt);
     const d0 = vec2(cos(a0), sin(a0));
-    const a1 = a0.add(0.96), a2 = a0.sub(0.96);
+    // as an engraver builds tone: along the form, then across at ~43 degrees, then nearly square to
+    // the first (diamonds, never the triangles three 60-degree families make)
+    const a1 = a0.add(0.75), a2 = a0.add(1.48);
     const d1 = vec2(cos(a1), sin(a1)), d2 = vec2(cos(a2), sin(a2));
     const half = vec2(d0.y.negate(), d0.x);
 
@@ -212,7 +220,7 @@ export function createInkMaterial({ lightmap, lightScale = 1, patterns, decals, 
     let col = mix(color(PAPER), color(INK), coverage);
 
     // ---- cel-shaded fire: three flat bands that hop with each stop-motion frame
-    const ft = fh.div(0.5).add(sin(step.mul(4.7).add(wpos.x.mul(30))).mul(0.06));
+    const ft = fh.div(fsize).add(sin(step.mul(4.7).add(wpos.x.mul(30))).mul(0.06));
     const fire = select(ft.lessThan(0.32), color(FLAME_CORE), select(ft.lessThan(0.62), color(FLAME_MID), color(FLAME_TIP)));
     col = select(is(PAT.FLAME), fire, col);
     col = select(is(PAT.PAPER), color(PAPER), col);
@@ -226,6 +234,10 @@ export function createInkMaterial({ lightmap, lightScale = 1, patterns, decals, 
     return vec4(dbg, 1);
   })();
 
+  // glass is drawn as an engraver draws it: only its rim, where it turns away from the eye
+  const facing = abs(dot(normalView, normalize(positionView).negate()));
+  m.opacityNode = select(is(PAT.GLASS), smoothstep(0.42, 0.22, facing), float(1));
+  m.alphaTest = 0.5;
   return m;
 }
 

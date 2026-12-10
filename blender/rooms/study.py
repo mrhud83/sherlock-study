@@ -86,7 +86,16 @@ box("Firebox_Cheek_R", (3.6, CBY - 0.12, 0), (3.68, CBY + 0.36, 1.05), M["soot"]
 box("Firebox_Floor", (2.75, CBY - 0.12, 0), (3.65, CBY + 0.36, 0.03), M["soot"], fp)
 box("Firebox_Roof", (2.75, CBY - 0.12, 0.98), (3.65, CBY + 0.36, 1.05), M["soot"], fp)
 # open the arch through the chimney breast itself (new faces take the soot material)
-boolean(bpy.data.objects["ChimneyBreast"], slab_xz("cut", arch_outline(2.78, 3.62, -0.1, 0.62), CBY - 0.3, CBY + 0.3, M["soot"], fp))
+# (cut right through, so no wall is left standing on the firebox back to flicker against it)
+cb = bpy.data.objects["ChimneyBreast"]
+boolean(cb, slab_xz("cut", arch_outline(2.78, 3.62, -0.1, 0.62), CBY - 0.3, D + 0.2, M["soot"], fp))
+if M["soot"].name not in [sl.material.name for sl in cb.material_slots if sl.material]:
+    cb.data.materials.append(M["soot"])
+soot_i = [sl.material.name for sl in cb.material_slots].index(M["soot"].name)
+for poly in cb.data.polygons:          # the arch's own faces, inside the opening, are soot
+    c_ = poly.center
+    if 2.77 < c_.x < 3.63 and c_.z < 1.06 and c_.y > CBY + 0.005:
+        poly.material_index = soot_i
 box("Hearth", (MX0 - 0.15, CBY - 0.5, 0), (MX1 + 0.15, CBY - 0.12, 0.05), M["marble"], fp, 0.01)
 box("Grate_Bar", (2.88, CBY - 0.02, 0.12), (3.52, CBY + 0.02, 0.15), M["iron"], fp)
 for x in (2.9, 3.5):
@@ -111,11 +120,13 @@ def flame(name, x, y, z, h, w, lean, m, c):
         sway = math.sin(t * 5.0) * 0.05 * h * lean + lean * t * t * 0.25 * h
         outline.append((x + sway - rad * 0.8, z + t * h))
     outline = [p for i, p in enumerate(outline) if i == 0 or (abs(p[0] - outline[i - 1][0]) + abs(p[1] - outline[i - 1][1])) > 1e-4]
-    return slab_xz(name, outline, y - 0.015, y + 0.015, m, c)
+    o = slab_xz(name, outline, y - 0.015, y + 0.015, m, c)
+    o["flame_base"] = z; o["flame_h"] = h
+    return o
 
 for i, (x, h, w, lean) in enumerate([(3.02, 0.42, 0.06, 1.0), (3.22, 0.55, 0.075, -0.8), (3.4, 0.36, 0.055, 0.7)]):
     flame(f"Flame_{i}", x, CBY + 0.06 + 0.03 * i, 0.22, h, w, lean, M["flame"], fp)
-fire = bpy.data.lights.new("Fire_Glow", "POINT"); fire.energy = 200; fire.color = (1.0, 0.55, 0.25); fire.shadow_soft_size = 0.25
+fire = bpy.data.lights.new("Fire_Glow", "POINT"); fire.energy = 230; fire.color = (1.0, 0.55, 0.25); fire.shadow_soft_size = 0.12
 fo = bpy.data.objects.new("Fire_Glow", fire); fo.location = (3.2, CBY + 0.05, 0.4); C["10_Lighting"].objects.link(fo)
 
 # Mantel: the Falls at Reichenbach leaning on the breast; beneath it, the skull resting on the
@@ -148,10 +159,7 @@ for k in range(9):
     a = k * 2.4
     cg = cyl(f"Cigar_{k}", (2.05 + 0.07 * math.cos(a), CBY - 0.5 + 0.07 * math.sin(a), 0.22), 0.012, 0.16, M["log"], fp, 8)
     cg.rotation_euler = (0.25 * math.sin(a), 0.25 * math.cos(a), 0)
-sk = sphere("Skull", (3.72, CBY - 0.15, mz + 0.22), 0.075, M["bone"], fp, (0.85, 1.0, 0.95))
-sphere("Skull_Jaw", (3.72, CBY - 0.19, mz + 0.16), 0.05, M["bone"], fp, (0.75, 0.8, 0.5))
-for dx in (-0.028, 0.028):
-    sphere(f"Skull_Eye_{dx}", (3.72 + dx, CBY - 0.215, mz + 0.23), 0.02, M["soot"], fp)
+skull("Skull", (3.73, CBY - 0.14, mz + 0.133), (0, 0, math.radians(18)), fp)    # resting on the Professor's treatise
 # A tall black urn by the hearth
 lathe("Urn", [(0, 0), (0.11, 0), (0.09, 0.05), (0.08, 0.12), (0.17, 0.32), (0.2, 0.48), (0.14, 0.66),
               (0.08, 0.74), (0.09, 0.8), (0.12, 0.83), (0, 0.84)], (4.3, CBY - 0.3, 0), M["urn"], fp, 28)
@@ -221,12 +229,8 @@ def add_book(bm, mats, mn, mx):
 
 # His own monographs and the commonplace index (west); the reference shelf, the bookseller's
 # disguise from his return, and one story the world is not yet prepared for (east).
-bookcase("Bookcase_L", 0.85, 2.2, titles={
-    3: ["spine_ashes", "spine_footsteps", "spine_tattoo", "spine_hand", "spine_ears"],
-    2: ["spine_lassus", "spine_index_v", "spine_index_m", "spine_bees"]})
-bookcase("Bookcase_R", 4.2, 5.55, titles={
-    3: ["spine_bradshaw", "spine_whitaker", "spine_britannica", "spine_martyrdom", "spine_rat"],
-    2: ["spine_birds", "spine_catullus", "spine_holywar", "spine_hafiz", "spine_petrarch"]})
+bookcase("Bookcase_L", 0.85, 2.2, titles={3: ["spine_ashes", "spine_index_v"]})
+bookcase("Bookcase_R", 4.2, 5.55, titles={3: ["spine_rat", "spine_bradshaw"]})
 for tag, a, b in [("L", 0.32, 0.85), ("R", 5.55, 6.05)]:
     box(f"WallpaperStrip_{tag}", (a, D - 0.012, 0.18), (b, D, H - 0.25), M["damask"], bc)
 # The Devil's-foot root, pressed and framed, on the left strip; the dancing men, pinned up on
@@ -378,7 +382,7 @@ floor_lamp("FloorLamp_Bookcase", (5.85, 4.3, 0), fu, 95)
 # left cabinet with a table lamp
 box("Cabinet_W", (0.0, 3.2, 0), (0.5, 4.2, 1.05), M["walnut"], fu, 0.01)
 box("Cabinet_W_Top", (-0.0, 3.17, 1.05), (0.53, 4.23, 1.09), M["walnut"], fu, 0.01)
-floor_lamp("TableLamp_Cabinet", (0.26, 3.7, 1.09), fu, 50, h=0.62, table=True)
+table_lamp("TableLamp_Cabinet", (0.26, 3.7, 1.09), fu, 45)
 
 # Patterned side chair (balloon back) beside the right bookcase
 side_chair("SideChair_Fleur", (4.75, 3.65, 0), 200, fu)
@@ -408,10 +412,13 @@ gl = box("GameLetter", (LETTER[0] - 0.1485, LETTER[1] - 0.105, 0.8), (LETTER[0] 
 gl["atlas_rot"] = 1          # read from the chair: the top of the page points away (+x)
 face_material(gl, M["letter"], FACE_UP)
 # a candle at the desk's far corner
-lathe("Desk_Candlestick", [(0, 0), (0.05, 0), (0.05, 0.012), (0.012, 0.03), (0.01, 0.1), (0.025, 0.11), (0, 0.115)], (5.88, 0.98, 0.8), M["brass"], dk, 14)
-cyl("Desk_Candle", (5.88, 0.98, 0.915), 0.011, 0.12, M["china"], dk, 10)
-lathe("Desk_CandleFlame", [(0, 0), (0.007, 0.006), (0.006, 0.02), (0, 0.036)], (5.88, 0.98, 1.04), M["candle"], dk, 8)
-point_light("Desk_Candle_Light", (5.88, 0.98, 1.07), 14, 0.02, (1.0, 0.72, 0.4))
+CX, CY = 5.42, 0.95
+lathe("Desk_Candlestick", [(0, 0), (0.05, 0), (0.05, 0.012), (0.012, 0.03), (0.01, 0.1), (0.025, 0.11), (0, 0.115)], (CX, CY, 0.8), M["brass"], dk, 14)
+cyl("Desk_Candle", (CX, CY, 0.915), 0.011, 0.12, M["china"], dk, 10)
+cyl("Desk_CandleWick", (CX, CY, 1.035), 0.0015, 0.008, M["soot"], dk, 6)
+flame_tongue("Desk_CandleFlame", (CX, CY, 1.038), 0.036, 0.0075, dk)
+point_light("Desk_Candle_Light", (CX, CY, 1.06), 12, 0.012, (1.0, 0.72, 0.4))
+table_lamp("Desk_Lamp", (5.9, 1.96, 0.8), dk, 30, scale=0.85)        # an oil lamp at the far corner
 empty("GAME_LETTER", (LETTER[0], LETTER[1], 0.8016), dk)["size"] = [0.297, 0.21]
 
 def sheet(name, x, y, z, rot, tilt=0.0):
@@ -546,8 +553,12 @@ for sx, x in ((-1, SOX0 + 0.12), (1, SOX1 - 0.12)):
     box(f"Settee_ArmPanel_{sx}", (x - 0.1, S + 0.1, 0.2), (x + 0.1, S + 0.88, 0.62), M["fleur"], fu2, 0.03)
 for i, (x, y) in enumerate([(SOX0 + 0.1, S + 0.12), (SOX1 - 0.1, S + 0.12), (SOX0 + 0.1, S + 0.84), (SOX1 - 0.1, S + 0.84)]):
     lathe(f"Settee_Leg_{i}", [(0, 0), (0.025, 0), (0.035, 0.08), (0.03, 0.2), (0, 0.22)], (x, y, 0), M["ebony"], fu2, 12)
-violin("Violin", (4.1, S + 0.52, 0.575), (math.radians(2), math.radians(-6), math.radians(-78)), pr)
-violin_bow("Violin_Bow", (3.72, S + 0.3, 0.57), (4.42, S + 0.74, 0.585), pr)
+# the violin and bow are exported whole (unbaked) so they can be picked up and played; so are the hands
+mv = C["Movables"]
+violin("Violin", (4.1, S + 0.52, 0.575), (math.radians(2), math.radians(-6), math.radians(-78)), mv)
+violin_bow("Violin_Bow", (3.72, S + 0.3, 0.57), (4.42, S + 0.74, 0.585), mv)
+for side in ("L", "R"):
+    hand(f"Hand_{side}", side, mv).location = (4.5, S + 0.5, -2.0)      # out of sight until wanted
 
 # ---- General Gordon and Henry Ward Beecher, on the south wall beside the window
 framed("Portrait_Gordon", "portrait_gordon", pr, "S", 5.3, 5.62, 2.15, 2.57, border=0.03)
@@ -663,10 +674,6 @@ box("Occluder_North", (-0.3, D + 0.3, ZST), (W + 0.15, 40, H + 4.0), M["brick"],
 
 # ---- the people, drawn as Gorey drew them; the viewer moves them a frame at a time
 person("Person_Watcher", "gent", (FX - 1.95, 1.9, ZST + 0.15), -90, hat="bowler", umbrella="open")
-person("Person_Walker", "gent", (FX - 0.9, -3.0, ZST + 0.15), 180, hat="top", umbrella="furled", h=1.9)
-person("Person_Lady", "lady", (FX - 1.3, 8.0, ZST + 0.15), 0)
-person("Person_Lurker", "gent", (FX + 0.7, 4.75, ZST), -90, hat="bowler", scarf=True, h=1.75)
-person("Person_Constable", "constable", (0.0, S - 12.0, ZST), 90, h=1.85)
 cat("Cat_Wall", (3.4, S - 15.0, ZST + 2.55), 180)     # on a scullery roof across the mews
 
 # ================================================================= the sky
@@ -675,17 +682,17 @@ exc = C["13_Exterior"]
 # round the moon), its faces turned inward
 dome = sphere("Exterior_SkyDome", (3.2, 1.0, 0.0), 160.0, M["sky_dome"], exc, segs=(48, 24))
 bm = bmesh.new(); bm.from_mesh(dome.data); bmesh.ops.reverse_faces(bm, faces=bm.faces); bm.to_mesh(dome.data); bm.free()
-MOON = Vector((-12.0, S - 56.0, 30.0))
+MOON = Vector((-30.0, S - 45.0, 30.0))          # low in the west-south-west
 sphere("Exterior_Moon", tuple(MOON), 2.6, M["moon"], exc, segs=(32, 16))
 
 # ================================================================= LIGHTING (for the bake)
 # A quarter past four in the morning: the lamps and the fire light the room; the moon, low in the
 # south-west, comes in at the side window and lights the far side of Baker Street.
-sun_light("Moon", Vector((3.2, 1.0, 0.0)) - MOON, 4.5, 0.5)
-world_light(0.03)
-area_light("Window_Sky", (W - 0.05, 2.9, 3.1), (-1, 0, 0), 14, 1.3, 4.6)
-area_light("WindowS_Sky", ((SX0 + SX1) / 2, S + 0.05, 2.6), (0, 1, 0), 10, 1.1, 3.4)
-area_light("Room_Fill", (3.2, 1.0, H - 0.3), (0, 0, -1), 45, 5.0, 5.0)
-area_light("Room_Fill_S", (3.2, -1.6, H - 0.3), (0, 0, -1), 30, 4.0, 4.0)
+sun_light("Moon", Vector((3.2, 1.0, 0.0)) - MOON, 8.0, 0.4)
+world_light(0.012)
+area_light("Window_Sky", (W - 0.05, 2.9, 3.1), (-1, 0, 0), 5, 1.3, 4.6)
+area_light("WindowS_Sky", ((SX0 + SX1) / 2, S + 0.05, 2.6), (0, 1, 0), 4, 1.1, 3.4)
+area_light("Room_Fill", (3.2, 1.0, H - 0.3), (0, 0, -1), 12, 5.0, 5.0)
+area_light("Room_Fill_S", (3.2, -1.6, H - 0.3), (0, 0, -1), 8, 4.0, 4.0)
 
 finish(OUT)

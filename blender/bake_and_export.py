@@ -36,6 +36,7 @@ ATLAS_RES = {"Shell": 2048, "FireplaceBuiltins": 1024, "Furniture": 2048, "Props
 MARGIN_PX = 16
 DECALS = {8, 9, 10, 11, 12, 15, 17}  # TREE, BOTANICAL, BOX_FRONT, BOX_TOP, NOTE, ATLAS, LETTER
 PAT_ATLAS = 15
+PAT_FLAME = 6
 ART = json.load(open(os.path.join(ROOT, "art", "atlas.json")))
 PATTERN_DIV = 32.0
 
@@ -65,6 +66,8 @@ for n in ("Atmosphere_Volume_PREVIEWONLY", "Window_Glass"):
 EXTERIOR = [o for o in scene.objects if o.type == "MESH" and o.name.startswith("Exterior_")]
 # people are exported whole and unbaked (the viewer moves them); occluders only cast shadows in the bake
 PEOPLE = [o for o in scene.objects if o.type == "MESH" and "People" in {c.name for c in o.users_collection}]
+# movables (the violin, its bow, the hands that pick them up): indoors, unbaked, exported whole
+MOVABLES = [o for o in scene.objects if o.type == "MESH" and "Movables" in {c.name for c in o.users_collection}]
 OCCLUDERS = [o for o in scene.objects if o.type == "MESH" and o.name.startswith("Occluder_")]
 OUTDOOR = {o.name for o in scene.objects if o.type == "MESH" and
            ({c.name for c in o.users_collection} & {"12_Street", "13_Exterior", "People"} or o in EXTERIOR)}
@@ -86,7 +89,7 @@ PROP_NAMES = ("PuzzleBox", "Note", "Teacup", "Saucer", "Skull", "Mantel_Book", "
               "Desk_Books", "Desk_Inkwell", "Desk_Quill", "BellJar", "Botanical_",
               "Paper_", "GameLetter", "Crumple_")
 def atlas_for(o):
-    if o in EXTERIOR or o in PEOPLE or o in OCCLUDERS:
+    if o in EXTERIOR or o in PEOPLE or o in MOVABLES or o in OCCLUDERS:
         return None
     colls = {c.name for c in o.users_collection}
     if "12_Street" in colls:
@@ -138,6 +141,7 @@ def write_ink(o):
     me = o.data
     outdoor = 0.0 if o.name in OUTDOOR else 1.0       # alpha 0 = out of doors (fogged by the viewer)
     cell = ART.get(o.get("atlas", ""), None)
+    flame_base, flame_h = o.get("flame_base"), o.get("flame_h")
     rot = int(o.get("atlas_rot", 0))
     while me.uv_layers:
         me.uv_layers.remove(me.uv_layers[0])
@@ -166,13 +170,19 @@ def write_ink(o):
                     u0, v0, u1, v1 = cell["rect"]
                     fu, fv = u0 + fu * (u1 - u0), v0 + fv * (v1 - v0)
                 uv.data[li].uv = (fu, fv)
+            elif pat == PAT_FLAME and flame_base is not None:
+                # flames: (height above the flame's own base, its full height), for the viewer's animation
+                uv.data[li].uv = (max(0.0, me.vertices[me.loops[li].vertex_index].co.z - flame_base), flame_h)
             else:
                 uv.data[li].uv = r
             col.data[li].color = (albedo, pat / PATTERN_DIV, emit, outdoor)
     me.color_attributes.active_color = col
 
-for o in all_meshes + PEOPLE:
+for o in all_meshes + PEOPLE + MOVABLES:
     write_ink(o)
+for o in PEOPLE + MOVABLES:                 # their true pivots (compression moves mesh origins)
+    loc, q, _ = o.matrix_world.decompose()
+    o["pivot"] = [loc.x, loc.y, loc.z, q.w, q.x, q.y, q.z]
 log("ink attributes + pattern UVs written")
 
 joined = {}
@@ -309,7 +319,8 @@ for name, o in joined.items():
         if slot.material:
             ensure_bake_node(slot.material, img)
     select_only([o])
-    log(f"baking {name} {res}x{res} @ {SAMPLES} spp")
+    scene.cycles.samples = SAMPLES * (3 if name == "Street" and not QUICK else 1)   # night street: clean shadows
+    log(f"baking {name} {res}x{res} @ {scene.cycles.samples} spp")
     bpy.ops.object.bake(type="DIFFUSE", pass_filter={"DIRECT", "INDIRECT"},
                         margin=MARGIN_PX // RES_DIV + 2, margin_type="EXTEND",
                         uv_layer="Lightmap", use_clear=True, target="IMAGE_TEXTURES")
@@ -364,7 +375,7 @@ for name, o in joined.items():
     set_single_material(o, lightmap_material(f"MAT_{name}", bpy.data.images[f"LM_{name}"], scale_for[name]))
 set_single_material(ext, lightmap_material("MAT_Exterior", None, 1.0))
 unlit = lightmap_material("MAT_Unlit", None, 1.0)
-for o in PEOPLE:
+for o in PEOPLE + MOVABLES:
     set_single_material(o, unlit)
 for o in OCCLUDERS:
     bpy.data.objects.remove(o, do_unlink=True)

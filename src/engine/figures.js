@@ -6,6 +6,7 @@
 //   { name, walk: { path: [[x, y], ...] (Blender floor plan), speed, pause, fps } }   pacing to and fro
 //   { name, idle: { sway, fps, look } }                                               waiting, fidgeting
 import * as THREE from 'three/webgpu';
+import { pivoted } from './performance.js';
 
 const hash = (n) => { const s = Math.sin(n * 127.1 + 311.7) * 43758.5453; return s - Math.floor(s); };
 const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
@@ -13,7 +14,7 @@ const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 export function createFigures(root, specs) {
   const figures = [];
   for (const spec of specs) {
-    const o = root.getObjectByName(spec.name);
+    const o = pivoted(root.getObjectByName(spec.name));
     if (!o) { console.warn(`[figures] no ${spec.name}`); continue; }
     const f = { o, spec, base: o.position.clone(), yaw0: o.rotation.y, seed: figures.length * 17 + 3 };
     if (spec.walk) {

@@ -159,6 +159,18 @@ Each material carries `ink_albedo` (paper 1 … ink 0) and `ink_pattern`, a patt
   - The head aims at a point a little way ahead on the path, and only looks down, never aside, at furniture.
   - Turns before setting off and on arrival go at about 75°/s, with only a quarter-second overlap with
     stepping, so you always move the way you face.
+- **Arriving:** every route ends with a short straight run along the direction you'll be looking, so you arrive
+  already facing the thing and never turn just before landing. Where a wall leaves no room for a run-up
+  (the overview), the move is one steady turn from start to finish. Seats (the violin on the settee) end with a
+  turn to sit down.
+- **The violin** (`src/engine/performance.js`, `music.js`): press it and you sit on the settee facing the fire.
+  Two hands reach over, pick up the violin and bow, and lift the violin to the chin. It plays an original air in
+  D minor, synthesised in the browser (no recordings), with the bow arm following each note. Going anywhere else
+  puts it back.
+- **Flames** (the fire, the candle, the lamps, the gas jets): each carries its own base and height in its UVs, so
+  the same stop-motion animation works at any size.
+- **Glass** (lamp chimneys, the bell jar, lanterns) is drawn as an engraver draws it, by its rim only, so flames
+  show through. **Soot** is always solid black, which keeps the firebox clean behind the fire.
 - **Tone:** separate tone curves indoors (`gamma`) and out (`outdoorGamma`, `outdoorExposure`) deepen the
   shadows while keeping lamp pools, lit windows and moonlight bright. Only truly black materials go solid;
   everything else stays cross-hatched, so its form reads even in deep shadow.

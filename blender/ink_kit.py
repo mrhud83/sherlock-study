@@ -24,7 +24,7 @@ ATLAS = json.load(open(os.path.join(ROOT, "art", "atlas.json")))
 
 PAT = dict(PLAIN=0, DAMASK=1, FLEUR=2, RUG=3, FLOOR=4, BOOK=5, FLAME=6, PAPER=7,
            TREE=8, BOTANICAL=9, BOX_FRONT=10, BOX_TOP=11, NOTE=12, FRINGE=13, GLOW=14,
-           ATLAS=15, BRICK=16, LETTER=17, SKY=18)
+           ATLAS=15, BRICK=16, LETTER=17, SKY=18, SOOT=19, GLASS=20)
 
 ROOM = dict(W=6.0, D=5.0, H=3.0, S=0.0)
 C = {}
@@ -41,7 +41,7 @@ def begin(W, D, H, S=0.0, collections=(), seed=1897):
     scene = bpy.context.scene
     ROOM.update(W=W, D=D, H=H, S=S)
     C.clear()
-    for n in list(collections) + ["10_Lighting", "11_Cameras", "People"]:
+    for n in list(collections) + ["10_Lighting", "11_Cameras", "People", "Movables"]:
         if n not in C:
             c = bpy.data.collections.new(n)
             scene.collection.children.link(c)
@@ -81,12 +81,14 @@ def base_palette():
     return dict(
         plaster=mat("plaster_white", 0.97), damask=mat("wallpaper_damask", 0.93, "DAMASK"),
         floor=mat("floor_boards", 0.78, "FLOOR"), ceiling=mat("ceiling", 0.95), trim=mat("trim_white", 0.9),
-        marble=mat("mantel_marble", 0.93), soot=mat("firebox_soot", 0.03), iron=mat("grate_iron", 0.08),
+        marble=mat("mantel_marble", 0.93), soot=mat("firebox_soot", 0.03, "SOOT"), iron=mat("grate_iron", 0.08),
         ebony=mat("ebony", 0.07), walnut=mat("walnut", 0.32), leather=mat("leather_black", 0.2),
         fleur=mat("upholstery_fleur", 0.94, "FLEUR"), curtain=mat("curtain_velvet", 0.22),
         frame=mat("window_frame", 0.35), brass=mat("brass", 0.5), paper=mat("paper", 0.97),
         note=mat("note", 1.0, "NOTE"), china=mat("china", 0.97), bone=mat("bone", 0.9),
-        glass=mat("glass", 0.98), shade=mat("lampshade", 0.96, "GLOW", emit=1.5, emit_col=(1.0, 0.85, 0.6)),
+        glass=mat("glass", 0.98, "GLASS"), shade=mat("lampshade", 0.96, "GLOW", emit=1.5, emit_col=(1.0, 0.85, 0.6)),
+        flame=mat("flame", 1.0, "FLAME", emit=6.0, emit_col=(1.0, 0.62, 0.25)),
+        soot_solid=mat("firebox_soot_solid", 0.02, "SOOT"), fringe=mat("fringe", 0.9, "FRINGE"),
         art=mat("atlas_art", 0.95, "ATLAS"), art_plaster=mat("atlas_plaster", 0.97, "ATLAS"),
         # violin: varnished maple back and ribs, a paler spruce front, ebony fittings
         maple=mat("violin_maple", 0.36), spruce=mat("violin_spruce", 0.5), horsehair=mat("bow_hair", 0.93),
@@ -377,16 +379,120 @@ def side_chair(name, loc, rot, c, cushion=None):
     return e
 
 
-def floor_lamp(name, loc, c, power=25, h=1.6, table=False):
-    e = empty(name, loc, c)
-    parts = [cyl(f"{name}_Base", (0, 0, 0), 0.13 if not table else 0.07, 0.03, M["ebony"], c, 20, 0.08 if not table else 0.05),
-             cyl(f"{name}_Pole", (0, 0, 0.03), 0.01, h - 0.25, M["ebony"], c, 8),
-             lathe(f"{name}_Shade", [(0.2 if not table else 0.13, h - 0.27), (0.21 if not table else 0.14, h - 0.26),
-                                     (0.11 if not table else 0.07, h), (0.1 if not table else 0.065, h - 0.01)], (0, 0, 0), M["shade"], c, 24),
-             sphere(f"{name}_Finial", (0, 0, h + 0.03), 0.02, M["ebony"], c)]
-    for p in parts: p.parent = e
-    point_light(f"{name}_Bulb", (loc[0], loc[1], loc[2] + h - 0.12), power, 0.06)
-    return e
+def flame_tongue(name, base, h, r, c, segs=10):
+    """A small round flame (candle, oil lamp, gas jet): animated by the viewer like the fire,
+    scaled to its own size (o["flame_base"], o["flame_h"] tell the bake where it stands)."""
+    x, y, z = base
+    prof = [(0, 0), (r * 0.55, h * 0.06), (r, h * 0.28), (r * 0.8, h * 0.6), (r * 0.35, h * 0.86), (0, h)]
+    o = lathe(name, prof, (x, y, z), M["flame"], c, segs)
+    o["flame_base"] = z
+    o["flame_h"] = h
+    return o
+
+
+def floor_lamp(name, loc, c, power=60):
+    """A late-Victorian brass piano lamp: a tripod of scrolled legs, a turned column, an oil font,
+    a glass chimney with its flame, and a wide fringed shade on a wire carrier."""
+    x, y, z = loc
+    P = []
+    for k in range(3):
+        a = k * 2 * math.pi / 3 + 0.3
+        foot = (x + 0.21 * math.cos(a), y + 0.21 * math.sin(a), z + 0.02)
+        rod(f"{name}_Leg_{k}", (x + 0.03 * math.cos(a), y + 0.03 * math.sin(a), z + 0.16), foot, 0.014, M["brass"], c, 0.01)
+        sphere(f"{name}_Foot_{k}", foot, 0.025, M["brass"], c)
+    lathe(f"{name}_Column", [(0, 0.12), (0.035, 0.12), (0.05, 0.2), (0.02, 0.3), (0.016, 0.9), (0.03, 0.98), (0.018, 1.06),
+                             (0.022, 1.18), (0.04, 1.22), (0, 1.22)], (x, y, z), M["brass"], c, 16)
+    lathe(f"{name}_Font", [(0, 1.22), (0.06, 1.23), (0.095, 1.29), (0.08, 1.35), (0.03, 1.37), (0, 1.37)], (x, y, z), M["brass"], c, 20)
+    cyl(f"{name}_Burner", (x, y, z + 1.37), 0.032, 0.04, M["brass"], c, 14)
+    lathe(f"{name}_Chimney", [(0.022, 1.41), (0.03, 1.45), (0.03, 1.5), (0.017, 1.56), (0.015, 1.68), (0.0145, 1.68)], (x, y, z), M["glass"], c, 14)
+    flame_tongue(f"{name}_Flame", (x, y, z + 1.415), 0.055, 0.011, c)
+    lathe(f"{name}_Shade", [(0.34, 1.47), (0.33, 1.5), (0.24, 1.62), (0.14, 1.72), (0.12, 1.73)], (x, y, z), M["shade"], c, 32)
+    lathe(f"{name}_Fringe", [(0.345, 1.4), (0.35, 1.4), (0.345, 1.475), (0.338, 1.475)], (x, y, z), M["fringe"], c, 32)
+    for k in range(3):
+        a = k * 2 * math.pi / 3
+        rod(f"{name}_Carrier_{k}", (x + 0.035 * math.cos(a), y + 0.035 * math.sin(a), z + 1.42), (x + 0.13 * math.cos(a), y + 0.13 * math.sin(a), z + 1.72), 0.004, M["brass"], c)
+    point_light(f"{name}_Bulb", (x, y, z + 1.45), power, 0.02)
+
+
+def table_lamp(name, loc, c, power=35, scale=1.0):
+    """A Victorian oil table lamp: brass foot and stem, a glass font, the burner and chimney with
+    its flame, and an etched glass globe round it all."""
+    x, y, z = loc
+    k = scale
+    lathe(f"{name}_Foot", [(0, 0), (0.08 * k, 0), (0.08 * k, 0.012 * k), (0.05 * k, 0.03 * k), (0.02 * k, 0.05 * k),
+                           (0.018 * k, 0.12 * k), (0.03 * k, 0.14 * k), (0, 0.14 * k)], (x, y, z), M["brass"], c, 18)
+    lathe(f"{name}_Font", [(0, 0.14 * k), (0.05 * k, 0.145 * k), (0.075 * k, 0.19 * k), (0.06 * k, 0.24 * k), (0.02 * k, 0.255 * k), (0, 0.255 * k)],
+          (x, y, z), M["glass"], c, 18)
+    cyl(f"{name}_Burner", (x, y, z + 0.255 * k), 0.026 * k, 0.03 * k, M["brass"], c, 12)
+    flame_tongue(f"{name}_Flame", (x, y, z + 0.29 * k), 0.045 * k, 0.009 * k, c)
+    lathe(f"{name}_Chimney", [(0.02 * k, 0.285 * k), (0.026 * k, 0.32 * k), (0.016 * k, 0.37 * k), (0.014 * k, 0.45 * k), (0.0135 * k, 0.45 * k)], (x, y, z), M["glass"], c, 12)
+    lathe(f"{name}_Globe", [(0.03 * k, 0.27 * k), (0.1 * k, 0.29 * k), (0.125 * k, 0.33 * k), (0.11 * k, 0.39 * k), (0.045 * k, 0.42 * k), (0.042 * k, 0.42 * k)],
+          (x, y, z), M["shade"], c, 24)
+    point_light(f"{name}_Bulb", (x, y, z + 0.31 * k), power, 0.02)
+
+
+def skull(name, loc, rot, c):
+    """A human skull, a little smaller than life, facing -Y: domed cranium, brow, deep orbits, the
+    nasal aperture, cheekbones, the upper teeth, and a hinged jaw with its own teeth."""
+    P = []
+    bone, hole = M["bone"], M["soot"]
+    P.append(sphere(f"{name}_Cranium", (0, 0.012, 0.085), 0.072, bone, c, (0.78, 1.02, 0.86), segs=(28, 18)))
+    P.append(sphere(f"{name}_Brow", (0, -0.046, 0.081), 0.05, bone, c, (0.96, 0.4, 0.22)))      # the brow overhangs the orbits
+    P.append(sphere(f"{name}_Face", (0, -0.036, 0.045), 0.045, bone, c, (0.9, 0.62, 0.72)))
+    for sx in (-1, 1):
+        # the orbits: sunk into the face under the brow, not standing proud of it
+        P.append(sphere(f"{name}_Orbit_{sx}", (0.023 * sx, -0.058, 0.061), 0.016, hole, c, (1.0, 0.3, 0.92)))
+        P.append(sphere(f"{name}_OrbitRim_{sx}", (0.026 * sx, -0.055, 0.047), 0.012, bone, c, (1.4, 0.6, 0.5)))
+        P.append(sphere(f"{name}_Cheek_{sx}", (0.042 * sx, -0.04, 0.045), 0.016, bone, c, (1.0, 1.3, 0.75)))
+        P.append(rod(f"{name}_Arch_{sx}", (0.044 * sx, -0.035, 0.045), (0.05 * sx, 0.01, 0.05), 0.008, bone, c))
+        P.append(sphere(f"{name}_Temple_{sx}", (0.052 * sx, 0.0, 0.07), 0.02, hole, c, (0.3, 1.2, 0.9)))
+    P.append(slab_xz(f"{name}_Nose", [(-0.008, 0.043), (0.008, 0.043), (0.0, 0.027)], -0.066, -0.05, hole, c))      # the nasal aperture
+    P.append(box(f"{name}_Maxilla", (-0.026, -0.072, 0.014), (0.026, -0.04, 0.028), bone, c, 0.006))
+    for k in range(8):                                     # upper teeth along a gentle arc
+        a = (k - 3.5) / 3.5
+        tx, ty = a * 0.022, -0.072 + 0.007 * a * a
+        P.append(box(f"{name}_ToothU_{k}", (tx - 0.0024, ty - 0.003, 0.005), (tx + 0.0024, ty + 0.002, 0.0145), M["paper"], c))
+    P.append(box(f"{name}_Mouth", (-0.024, -0.068, 0.0), (0.024, -0.05, 0.016), hole, c))
+    # the mandible: a U of bone from chin back to the angles, then up the rami to the hinge
+    chin = Vector((0, -0.07, -0.006))
+    for sx in (-1, 1):
+        ang = Vector((0.04 * sx, -0.012, -0.004))
+        P.append(rod(f"{name}_JawBody_{sx}", chin, ang, 0.007, bone, c))
+        P.append(rod(f"{name}_Ramus_{sx}", ang, (0.045 * sx, 0.002, 0.04), 0.0065, bone, c))
+    P.append(sphere(f"{name}_Chin", tuple(chin), 0.012, bone, c, (1.4, 1.0, 0.9)))
+    for k in range(6):
+        a = (k - 2.5) / 2.5
+        tx, ty = a * 0.018, -0.066 + 0.008 * a * a
+        P.append(box(f"{name}_ToothL_{k}", (tx - 0.0022, ty - 0.002, 0.0), (tx + 0.0022, ty + 0.003, 0.009), M["paper"], c))
+    o = join(name, P, (0, 0, 0))
+    o.location = Vector(loc)
+    o.rotation_euler = rot
+    return o
+
+
+def hand(name, side, c):
+    """A pale hand with its shirt cuff and coat sleeve, built for first-person use: palm centred at the
+    origin, fingers along +Y, back of the hand +Z, the sleeve running back along -Y. side: 'L' or 'R'."""
+    sx = -1 if side == "L" else 1
+    P = [sphere(f"{name}_Palm", (0, 0, 0), 0.042, M["skin"], c, (1.0, 1.25, 0.42), segs=(18, 12))]
+    for k, (fx, ln) in enumerate([(-0.027, 0.055), (-0.009, 0.064), (0.009, 0.06), (0.026, 0.048)]):
+        fx *= sx
+        k1 = Vector((fx, 0.045, 0.004))
+        k2 = k1 + Vector((0, ln * 0.55, -0.012))
+        tip = k2 + Vector((0, ln * 0.42, -0.02))
+        P.append(rod(f"{name}_F{k}a", k1, k2, 0.0085, M["skin"], c, 0.0078, 8))
+        P.append(rod(f"{name}_F{k}b", k2, tip, 0.0078, M["skin"], c, 0.0062, 8))
+        P.append(sphere(f"{name}_F{k}tip", tuple(tip), 0.0062, M["skin"], c, segs=(8, 6)))
+    t0 = Vector((0.036 * sx, 0.0, -0.008))
+    t1 = t0 + Vector((0.02 * sx, 0.035, -0.008))
+    t2 = t1 + Vector((0.006 * sx, 0.03, -0.006))
+    P.append(rod(f"{name}_Thumb_a", t0, t1, 0.011, M["skin"], c, 0.009, 8))
+    P.append(rod(f"{name}_Thumb_b", t1, t2, 0.009, M["skin"], c, 0.007, 8))
+    P.append(rod(f"{name}_Wrist", (0, -0.03, 0), (0, -0.075, -0.002), 0.03, M["skin"], c, 0.032))
+    P.append(rod(f"{name}_Cuff", (0, -0.07, -0.002), (0, -0.11, -0.004), 0.04, M["scarf_light"], c, 0.041, 16))
+    P.append(rod(f"{name}_Sleeve", (0, -0.105, -0.004), (0, -0.5, -0.02), 0.052, M["coat"], c, 0.06, 16))
+    o = join(name, P, (0, 0, 0))
+    return o
 
 
 def point_light(name, loc, power, radius=0.08, color=(1.0, 0.8, 0.55)):
@@ -708,11 +814,21 @@ def cat(name, loc, facing_deg=0.0):
 
 # ================================================================= street furniture
 def gas_lamp(name, x, y, z0, c, power=130):
-    lathe(f"{name}_Post", [(0, 0), (0.14, 0), (0.12, 0.3), (0.06, 0.45), (0.045, 3.0), (0.07, 3.1), (0, 3.12)], (x, y, z0), M["coat"], c, 12)
-    box(f"{name}_Bar", (x - 0.03, y - 0.35, z0 + 2.65), (x + 0.03, y + 0.35, z0 + 2.69), M["coat"], c)
-    lathe(f"{name}_Lantern", [(0, 0), (0.11, 0), (0.2, 0.5), (0, 0.5)], (x, y, z0 + 3.12), M["lamp_glass"], c, 4)
-    lathe(f"{name}_Cap", [(0, 0), (0.24, 0), (0.06, 0.18), (0.02, 0.3), (0, 0.3)], (x, y, z0 + 3.62), M["coat"], c, 4)
-    point_light(f"{name}_Flame", (x, y, z0 + 3.3), power, 0.12, (1.0, 0.75, 0.45))
+    """A London street gas lamp: a fluted iron post with a ladder bar, and a four-sided lantern of
+    glass panes in an iron frame under a domed crown, the gas jet burning inside."""
+    lathe(f"{name}_Post", [(0, 0), (0.16, 0), (0.15, 0.08), (0.1, 0.12), (0.1, 0.5), (0.065, 0.62), (0.05, 2.75), (0.075, 2.85),
+                           (0.05, 2.92), (0.06, 3.0), (0, 3.02)], (x, y, z0), M["coat"], c, 14)
+    box(f"{name}_Bar", (x - 0.025, y - 0.38, z0 + 2.55), (x + 0.025, y + 0.38, z0 + 2.59), M["coat"], c)
+    lz = z0 + 3.02
+    # the lantern: wider at the top, as they were
+    cyl(f"{name}_Base", (x, y, lz), 0.11, 0.05, M["coat"], c, 4).rotation_euler = (0, 0, math.pi / 4)
+    for k in range(4):
+        a = math.pi / 4 + k * math.pi / 2
+        rod(f"{name}_Stile_{k}", (x + 0.12 * math.cos(a), y + 0.12 * math.sin(a), lz + 0.05), (x + 0.2 * math.cos(a), y + 0.2 * math.sin(a), lz + 0.52), 0.01, M["coat"], c)
+    lathe(f"{name}_Glass", [(0, 0.05), (0.11, 0.05), (0.19, 0.52), (0, 0.52)], (x, y, lz), M["glass"], c, 4).rotation_euler = (0, 0, math.pi / 4)
+    lathe(f"{name}_Crown", [(0, 0), (0.24, 0), (0.22, 0.04), (0.12, 0.16), (0.05, 0.24), (0.03, 0.3), (0.045, 0.33), (0, 0.36)], (x, y, lz + 0.52), M["coat"], c, 4).rotation_euler = (0, 0, math.pi / 4)
+    flame_tongue(f"{name}_Jet", (x, y, lz + 0.18), 0.09, 0.03, c)
+    point_light(f"{name}_Flame", (x, y, lz + 0.26), power, 0.06, (1.0, 0.75, 0.45))
 
 
 def cam(name, loc, target, vfov_deg):

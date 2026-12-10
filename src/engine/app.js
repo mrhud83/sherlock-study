@@ -18,6 +18,7 @@ import { createInkMaterial, createInkPipeline, inkParams, PAPER } from './ink.js
 import { createPortal } from './portal.js';
 import { createFigures } from './figures.js';
 import { planWalk, stepWalk } from './walk.js';
+import { createPerformance } from './performance.js';
 import { b } from './coords.js';
 
 const FRAME_ASPECT = 9 / 16;           // stations are composed for portrait
@@ -128,9 +129,12 @@ export async function start(room) {
     const src = o.material;
     const lightmap = src.emissiveMap ?? null;
     if (lightmap) lightmap.colorSpace = THREE.SRGBColorSpace;
-    const outdoorsUnlit = !lightmap && o.name !== 'EXTERIOR';
+    // unbaked things: the sky (EXTERIOR) takes full light; movables indoors the room's propLight;
+    // people out of doors the night's unlitLight
+    const movable = (room.movables ?? []).some((n) => o.name.startsWith(n));
+    const unlit = o.name === 'EXTERIOR' ? 1 : movable ? room.ink?.propLight ?? 0.7 : room.ink?.unlitLight ?? 1;
     o.material = createInkMaterial({
-      lightmap, lightScale: lightmap ? src.emissiveIntensity ?? 1 : outdoorsUnlit ? room.ink?.unlitLight ?? 1 : 1,
+      lightmap, lightScale: lightmap ? src.emissiveIntensity ?? 1 : unlit,
       patterns, decals, atlas, letter: portal?.texture ?? null,
     });
     src.dispose();
@@ -140,6 +144,10 @@ export async function start(room) {
   function goTo(i, { instant = false } = {}) {
     const s = STATIONS[i];
     if (portal?.busy) return;
+    if (perf?.active) {                                    // put the violin down first, then go
+      if (!leaving) { leaving = true; perf.stop().then(() => { leaving = false; goTo(i, { instant }); }); }
+      return;
+    }
     intro = null;
     if (STATIONS[current] && i !== current && current === portalStation) portal?.depart();
     if (i === portalStation) portal?.preload();
@@ -151,7 +159,9 @@ export async function start(room) {
       view.pos.copy(s.position); view.yaw = s.yaw; view.pitch = s.pitch; view.fov = s.fov; view.raw = false; walk = null;
       if (i === portalStation) portal?.arrive();
     } else {
-      walk = planWalk(from, { pos: s.position, yaw: s.yaw, pitch: s.pitch }, { obstacles: room.obstacles, eye: room.eye });
+      const approach = s.approach ? s.approach : null;
+      walk = planWalk(from, { pos: s.position, yaw: s.yaw, pitch: s.pitch, sit: !!s.sit, approach },
+        { obstacles: room.obstacles, eye: room.eye, bounds: room.bounds });
       walk.fromFov = fromFov;
       view.yaw = from.yaw; view.pitch = from.pitch;
     }
@@ -190,6 +200,12 @@ export async function start(room) {
   }
   function press(h) {
     if (!h) return;
+    if (room.performance && h.slug === room.performance.hotspot) {
+      const seat = bySlug[room.performance.station];
+      if (current === seat && !walk) { if (!perf.active) perf.start(); }
+      else { goTo(seat); pendingPerformance = true; }
+      return;
+    }
     if (room.portal && h.slug === room.portal.hotspot) {
       if (current === portalStation && !walk) portal.enter(); else goTo(portalStation);
       return;
@@ -215,7 +231,7 @@ export async function start(room) {
   canvas.addEventListener('pointermove', (e) => {
     const p = pointers.get(e.pointerId);
     if (!p) { if (e.pointerType === 'mouse') hover(e); return; }
-    if (portal?.busy || walk) return;
+    if (portal?.busy || walk || (perf?.active && !perf.playing)) return;
     const dx = e.clientX - p.x, dy = e.clientY - p.y;
     p.x = e.clientX; p.y = e.clientY;
     if (down) down.moved += Math.abs(dx) + Math.abs(dy);
@@ -312,6 +328,8 @@ export async function start(room) {
   resize();
 
   const figures = createFigures(gltf.scene, room.figures ?? []);
+  const perf = room.performance ? createPerformance({ root: gltf.scene, camera, view, look, names: room.performance }) : null;
+  let leaving = false, pendingPerformance = false;
 
   const startAt = bySlug[location.hash.slice(1)] ?? 0;
   goTo(startAt, { instant: true });
@@ -323,7 +341,7 @@ export async function start(room) {
     const dt = Math.min(0.1, (now - last) / 1000); last = now;
     const s = STATIONS[current];
     if (walk) {
-      const walking = stepWalk(walk, view, now, dt);
+      const walking = stepWalk(walk, view, now);
       const k = Math.min(1, (now - walk.start) / walk.dur);
       view.raw = true;
       view.fov = THREE.MathUtils.lerp(walk.fromFov, fovFor(s.fov, 1), ease(k));
@@ -331,6 +349,8 @@ export async function start(room) {
         walk = null;
         view.raw = false; view.fov = s.fov;
         if (current === portalStation) portal?.arrive();
+        if (pendingPerformance && room.performance && current === bySlug[room.performance.station]) perf?.start();
+        pendingPerformance = false;
       }
     }
     if (intro && now > intro.t0) {
@@ -347,6 +367,7 @@ export async function start(room) {
     camera.updateProjectionMatrix();
     camera.updateMatrixWorld();
     portal?.update();
+    perf?.update(now);
     ink.pipeline.render();
   };
   renderer.setAnimationLoop(renderLoop);
@@ -354,5 +375,5 @@ export async function start(room) {
   loading.classList.add('done');
   setTimeout(() => loading.remove(), 800);
   console.info(`[${room.name}] ${backend}`);
-  window.__study = { renderer, scene, camera, goTo, inkParams, ink, view, look, portal, STATIONS, pick, figures };
+  window.__study = { renderer, scene, camera, goTo, inkParams, ink, view, look, portal, STATIONS, pick, figures, perf };
 }

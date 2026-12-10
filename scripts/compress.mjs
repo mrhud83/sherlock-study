@@ -30,7 +30,7 @@ const common = { imageDecoder, generateMipmap: true, isSetKTX2SRGBTransferFunc: 
 const isLightmap = /^LM_/;
 
 // Lightmaps that can be smaller than they were baked (the street is seen from afar, in fog).
-const DOWNSCALE = { LM_Street: 640, LM_FireplaceBuiltins: 896 };
+const DOWNSCALE = { LM_FireplaceBuiltins: 768 };
 for (const t of doc.getRoot().listTextures()) {
   const size = DOWNSCALE[t.getName()];
   if (!size) continue;

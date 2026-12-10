@@ -58,23 +58,23 @@ const add = (name, w, h, body, bg) => { cells[name] = { w, h, svg: svg(w, h, bod
 // Holmes's own monographs and commonplace index on the west case; reference works, the
 // bookseller's disguise (British Birds, Catullus, The Holy War) and the unpublishable on the east.
 const SPINES = [
-  ['spine_ashes', 'Upon the Ashes of the Various Tobaccos', 'S. H.', 'dark'],
+  ['spine_ashes', 'On Tobacco Ashes', '', 'dark'],
   ['spine_footsteps', 'Upon the Tracing of Footsteps', 'with Plaster of Paris', 'light'],
   ['spine_tattoo', 'On Tattoo Marks', 'S. H.', 'dark'],
   ['spine_hand', 'The Influence of a Trade upon the Form of the Hand', 'S. H.', 'light'],
   ['spine_ears', 'On the Variability of Human Ears', 'Anthropological Journal', 'dark'],
   ['spine_lassus', 'The Polyphonic Motets of Lassus', 'S. H.', 'light'],
-  ['spine_index_v', 'Index · V', 'Vampires — Vipers', 'dark'],
+  ['spine_index_v', 'Index · V', '', 'light'],
   ['spine_index_m', 'Index · M', 'Moran · Morgan · Merridew', 'light'],
   ['spine_bees', 'Practical Handbook of Bee Culture', 'the Segregation of the Queen', 'dark'],
-  ['spine_bradshaw', 'Bradshaw', 'Railway Guide', 'light'],
+  ['spine_bradshaw', 'Bradshaw', '', 'light'],
   ['spine_whitaker', "Whitaker's Almanack", '1888', 'dark'],
   ['spine_britannica', 'Encyclopaedia Britannica', 'Abbots — Attica', 'light'],
   ['spine_martyrdom', 'The Martyrdom of Man', 'Winwood Reade', 'dark'],
   ['spine_birds', 'British Birds', '', 'light'],
   ['spine_catullus', 'Catullus', '', 'dark'],
   ['spine_holywar', 'The Holy War', 'Bunyan', 'light'],
-  ['spine_rat', 'The Giant Rat of Sumatra', 'the world is not yet prepared', 'dark'],
+  ['spine_rat', 'The Giant Rat of Sumatra', '', 'dark'],
   ['spine_hafiz', 'Hafiz & Horace', 'as much sense in one', 'light'],
   ['spine_petrarch', 'Petrarch', 'pocket edition', 'dark'],
 ];
@@ -89,7 +89,7 @@ function spine(title, sub, style) {
   }
   if (style === 'light') b += `<rect x="0" y="0" width="${W}" height="16" fill="#000"/><rect x="0" y="${H - 16}" width="${W}" height="16" fill="#000"/>`;
   // title reads top to bottom, as English spines do
-  const avail = H - 130;
+  const avail = H - (sub ? 130 : 96);
   const words = title.split(' ');
   let lines = [title];
   const fit = (s, fs) => s.length * fs * 0.47 <= avail;
@@ -105,10 +105,11 @@ function spine(title, sub, style) {
   const longest = Math.max(...lines.map((s) => s.length));
   const fs = Math.min(lines.length > 1 ? 23 : 31, avail / (longest * 0.47));
   const cx = W / 2 + (sub ? 9 : 0);
+  const centre = !sub && lines.length === 1;
   const step = fs * 1.02;
   lines.forEach((s, i) => {
     const off = (i - (lines.length - 1) / 2) * step;
-    b += text(cx - off + fs * 0.33, H / 2, s, fs, { rot: 90, fill: ink, italic: true });
+    b += text(cx - off + (centre ? -fs * 0.36 : fs * 0.33), H / 2, s, fs, { rot: 90, fill: ink, italic: !centre });
   });
   if (sub) {
     const sfs = Math.min(14, avail / (sub.length * 0.5));

@@ -20,14 +20,14 @@ const STATIONS = [
   { slug: 'box', label: 'The Box', plate: true, pos: [3.4, -0.15, 1.55], at: [3.25, 2.6, 0.7], fov: 54,
     caption: 'The box, which nobody had yet contrived to open. The dial wants six figures, and patience.' },
 
-  { slug: 'mantel', label: 'The Mantel', pos: [3.32, 2.5, 1.75], at: [3.32, 4.78, 1.58], fov: 52,
-    caption: 'The Falls at Reichenbach; below them, a skull upon The Dynamics of an Asteroid. Some quarrels are only postponed.' },
+  { slug: 'mantel', label: 'The Mantel', pos: [3.32, 2.78, 1.72], at: [3.32, 4.78, 1.56], fov: 56,
+    caption: 'The Falls at Reichenbach. Beneath them a skull, resting on The Dynamics of an Asteroid: alas, poor Professor — he knew him, Watson.' },
   { slug: 'window', label: 'The Window', pos: [6.02, 3.25, 1.5], at: [20.4, 3.0, -1.0], fov: 58,
     caption: 'Baker Street, at night. The man under the lamp has not once looked up at this window, which is how one knows he is watching it.' },
   { slug: 'monographs', label: 'The Monographs', pos: [1.52, 3.85, 1.55], at: [1.52, 5.2, 1.42], fov: 46,
-    caption: 'His own monographs: on tobacco ashes, footsteps, tattoos and ears. The index under V runs from Vampires to Vipers.' },
+    caption: 'His monograph upon tobacco ashes, a hundred and forty varieties, and the commonplace index, Volume V: Vampires to Vipers.' },
   { slug: 'reference', label: 'The Reference Shelf', pos: [4.88, 3.85, 1.55], at: [4.88, 5.2, 1.42], fov: 46,
-    caption: 'Bradshaw, Whitaker, the Britannica from Abbots to Attica, and the Giant Rat of Sumatra, for which the world is not yet prepared.' },
+    caption: 'Bradshaw, for the trains, and The Giant Rat of Sumatra, a story for which the world is not yet prepared.' },
   { slug: 'door', label: 'The Door', pos: [1.75, 0.3, 1.65], at: [1.55, -2.6, 1.5], fov: 58,
     caption: 'The door. There are seventeen steps up to it, which most visitors have seen but not observed.' },
   { slug: 'clock', label: 'The Clock', pos: [2.65, -1.05, 1.75], at: [2.65, -2.6, 1.65], fov: 50,
@@ -37,9 +37,11 @@ const STATIONS = [
   { slug: 'moor', label: 'The Moor', pos: [1.95, 0.54, 1.95], at: [0, 0.54, 2.07], fov: 44,
     caption: 'The moor, with the Grimpen Mire marked plain, and in pencil: the footprints of a gigantic hound.' },
   { slug: 'settee', label: 'The Settee', pos: [4.12, -1.3, 1.22], at: [4.1, -2.08, 0.58], fov: 46,
-    caption: 'The violin, left on the settee: a Stradivarius, bought from a broker in the Tottenham Court Road for fifty-five shillings.' },
+    caption: 'The violin, left on the settee: a Stradivarius, bought from a broker in the Tottenham Court Road for fifty-five shillings. Press it to play.' },
+  { slug: 'violin', label: 'The Violin', pos: [4.78, -2.12, 1.14], at: [3.0, 4.78, 1.35], fov: 56, sit: true, approach: [4.7, -1.25],
+    caption: 'He takes up the violin, and plays something of his own: slow, in a minor key, for nobody in particular.' },
   { slug: 'backwindow', label: 'The Side Window', pos: [4.62, -1.8, 1.78], at: [3.9, -14.0, -1.4], fov: 60,
-    caption: 'The mews, under the moon. A constable goes by every quarter of an hour; the cat on the scullery roof has been there longer.' },
+    caption: 'The mews, under the moon. Nobody is about; the cat on the scullery roof has been watching the house for an hour.' },
   { slug: 'portraits', label: 'The Portraits', pos: [5.72, -0.55, 2.2], at: [5.72, -2.6, 2.36], fov: 46,
     caption: 'General Gordon and Henry Ward Beecher, newly framed by the doctor, and regarded by the detective with no interest at all.' },
   { slug: 'sideboard', label: 'The Sideboard', pos: [4.2, -1.4, 1.75], at: [6.4, -1.4, 1.6], fov: 56,
@@ -72,6 +74,7 @@ const HOTSPOTS = [
   ['clock', [2.35, -2.6, 0], [2.95, -2.2, 2.5]],
   ['chemistry', [0, -2.4, 0], [1.25, -0.7, 1.5]], ['chemistry', [0, -2.1, 1.55], [0.05, -0.95, 2.32]],
   ['moor', [0, 0.03, 1.68], [0.07, 1.05, 2.46]],
+  ['violin', [3.62, -2.4, 0.5], [4.55, -1.8, 0.72]],
   ['settee', [3.3, -2.6, 0], [5.3, -1.7, 1.3]], ['backwindow', [3.65, -2.8, 0.75], [4.95, -2.45, 4.95], true],
   ['backwindow', [3.1, -2.6, 1.3], [5.45, -2.38, 5.3]],
   ['portraits', [5.25, -2.6, 2.1], [6.2, -2.5, 2.62]],
@@ -95,10 +98,6 @@ const OBSTACLES = [
 const FX = 20.4, S = -2.6;
 const FIGURES = [
   { name: 'Person_Watcher', idle: { sway: 0.02, fps: 3, look: 0.12 } },
-  { name: 'Person_Walker', walk: { path: [[FX - 0.9, -3.0], [FX - 0.9, 11.0]], speed: 0.55, pause: 3.0, fps: 5 } },
-  { name: 'Person_Lady', walk: { path: [[FX - 1.3, 9.0], [FX - 1.3, -1.0]], speed: 0.4, pause: 4.0, fps: 4 } },
-  { name: 'Person_Lurker', idle: { sway: 0.035, fps: 2, look: 0.35 } },
-  { name: 'Person_Constable', walk: { path: [[-1.0, S - 12.0], [9.0, S - 12.0]], speed: 0.45, pause: 5.0, fps: 4 } },
   { name: 'Cat_Wall', idle: { sway: 0.0, fps: 2, look: 0.5 } },
 ];
 
@@ -110,13 +109,16 @@ export default {
   hotspots: HOTSPOTS,
   obstacles: OBSTACLES,
   figures: FIGURES,
+  bounds: [0.3, -2.3, 6.1, 4.85],          // the floor one can walk on (Blender x0, y0, x1, y1)
+  movables: ['Violin', 'Hand_'],
+  performance: { hotspot: 'violin', station: 'violin', instrument: 'Violin', bow: 'Violin_Bow', hands: ['Hand_L', 'Hand_R'] },
   eye: 1.62,
   // a slow, small glance left and right on first arrival
   intro: { delay: 1200, duration: 7000, amplitude: 0.26 },
   // night: deep shadow indoors with lit pools kept bright; outside darker still, a little mist, and
   // the moon low in the south-west (its direction from the room, three.js axes)
-  ink: { exposure: 1.25, gamma: 1.05, outdoorExposure: 1.55, outdoorGamma: 1.4, fogNear: 10, fogFar: 120, fogMax: 0.22, fogMin: 0.0,
-    unlitLight: 0.36, skyZenith: 0.12, skyHorizon: 0.36, moonGlow: 0.6, moonDir: [-0.224, 0.419, 0.88] },
+  ink: { exposure: 1.25, gamma: 1.05, outdoorExposure: 1.75, outdoorGamma: 1.38, fogNear: 10, fogFar: 120, fogMax: 0.22, fogMin: 0.0,
+    unlitLight: 0.36, propLight: 0.62, skyZenith: 0.12, skyHorizon: 0.36, moonGlow: 0.6, moonDir: [-0.224, 0.419, 0.88] },
   portal: {
     anchor: 'GAME_LETTER', station: 'desk', hotspot: 'letter',
     url: 'https://mrhud83.github.io/dead-giveaway/', title: 'Dead Giveaway', back: 'Back to the study',
