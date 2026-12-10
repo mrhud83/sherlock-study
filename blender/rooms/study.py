@@ -115,7 +115,7 @@ def flame(name, x, y, z, h, w, lean, m, c):
 
 for i, (x, h, w, lean) in enumerate([(3.02, 0.42, 0.06, 1.0), (3.22, 0.55, 0.075, -0.8), (3.4, 0.36, 0.055, 0.7)]):
     flame(f"Flame_{i}", x, CBY + 0.06 + 0.03 * i, 0.22, h, w, lean, M["flame"], fp)
-fire = bpy.data.lights.new("Fire_Glow", "POINT"); fire.energy = 150; fire.color = (1.0, 0.55, 0.25); fire.shadow_soft_size = 0.25
+fire = bpy.data.lights.new("Fire_Glow", "POINT"); fire.energy = 200; fire.color = (1.0, 0.55, 0.25); fire.shadow_soft_size = 0.25
 fo = bpy.data.objects.new("Fire_Glow", fire); fo.location = (3.2, CBY + 0.05, 0.4); C["10_Lighting"].objects.link(fo)
 
 # Mantel: the Falls at Reichenbach leaning on the breast; beneath it, the skull resting on the
@@ -355,7 +355,7 @@ def draped_throw(name, x0, x1, m, c):
     sm = o.modifiers.new("Solid", "SOLIDIFY"); sm.thickness = 0.02
     hem = [(v.x, v.y, v.z) for v in [Vector(co) for co in [(x0 + (x1 - x0) * i / 30, 0.0, 0.0) for i in range(31)]]]
     return o
-TX0, TX1 = -0.42, 0.1
+TX0, TX1 = -0.27, 0.15          # between the wings (their inner faces are at x = +-0.305)
 chair_parts.append(draped_throw("Chair_Throw", TX0, TX1, M["wool"], ch))
 for k in range(26):                                     # fringe along the front hem
     x = TX0 + 0.01 + k * (TX1 - TX0 - 0.02) / 25
@@ -374,11 +374,11 @@ for k in range(3):
     rod(f"SideTable_Leg_{k}", (0.015 * math.cos(a), 0.015 * math.sin(a), 0.2), (0.21 * math.cos(a), 0.21 * math.sin(a), 0.0),
         0.012, M["walnut"], ch, 0.007).parent = st
 
-floor_lamp("FloorLamp_Bookcase", (5.85, 4.3, 0), fu, 75)
+floor_lamp("FloorLamp_Bookcase", (5.85, 4.3, 0), fu, 95)
 # left cabinet with a table lamp
 box("Cabinet_W", (0.0, 3.2, 0), (0.5, 4.2, 1.05), M["walnut"], fu, 0.01)
 box("Cabinet_W_Top", (-0.0, 3.17, 1.05), (0.53, 4.23, 1.09), M["walnut"], fu, 0.01)
-floor_lamp("TableLamp_Cabinet", (0.26, 3.7, 1.09), fu, 38, h=0.62, table=True)
+floor_lamp("TableLamp_Cabinet", (0.26, 3.7, 1.09), fu, 50, h=0.62, table=True)
 
 # Patterned side chair (balloon back) beside the right bookcase
 side_chair("SideChair_Fleur", (4.75, 3.65, 0), 200, fu)
@@ -411,7 +411,7 @@ face_material(gl, M["letter"], FACE_UP)
 lathe("Desk_Candlestick", [(0, 0), (0.05, 0), (0.05, 0.012), (0.012, 0.03), (0.01, 0.1), (0.025, 0.11), (0, 0.115)], (5.88, 0.98, 0.8), M["brass"], dk, 14)
 cyl("Desk_Candle", (5.88, 0.98, 0.915), 0.011, 0.12, M["china"], dk, 10)
 lathe("Desk_CandleFlame", [(0, 0), (0.007, 0.006), (0.006, 0.02), (0, 0.036)], (5.88, 0.98, 1.04), M["candle"], dk, 8)
-point_light("Desk_Candle_Light", (5.88, 0.98, 1.07), 9, 0.02, (1.0, 0.72, 0.4))
+point_light("Desk_Candle_Light", (5.88, 0.98, 1.07), 14, 0.02, (1.0, 0.72, 0.4))
 empty("GAME_LETTER", (LETTER[0], LETTER[1], 0.8016), dk)["size"] = [0.297, 0.21]
 
 def sheet(name, x, y, z, rot, tilt=0.0):
@@ -636,45 +636,12 @@ FE.box("Passage_End", P0 - 0.3, P1 + 0.3, 11, 11.4, ZST, ZST + 6, M["brick"], st
 FE.box("Passage_Door", P0 + 0.4, P1 - 0.4, 10.98, 11.0, ZST, ZST + 2.2, M["pane"], stc)
 FE.box("Passage_LampArm", P1 - 0.5, P1, 7.95, 8.05, ZST + 2.7, ZST + 2.75, M["coat"], stc)
 lathe("Passage_Lamp", [(0, 0), (0.08, 0), (0.14, 0.32), (0, 0.32)], FE.p(P1 - 0.5, 8.0, ZST + 2.3), M["lamp_glass"], stc, 4)
-point_light("Passage_Lamp_Flame", FE.p(P1 - 0.5, 8.0, ZST + 2.45), 45, 0.1, (1.0, 0.75, 0.45))
+point_light("Passage_Lamp_Flame", FE.p(P1 - 0.5, 8.0, ZST + 2.45), 90, 0.1, (1.0, 0.75, 0.45))
 
 gas_lamp("Lamp_A", FX - 1.6, 1.4, ZST + 0.15, stc)
 gas_lamp("Lamp_B", FX - 1.6, 13.0, ZST + 0.15, stc)
 gas_lamp("Lamp_C", W + 2.2, -6.0, ZST + 0.15, stc)
 gas_lamp("Lamp_D", W + 2.2, 9.0, ZST + 0.15, stc)
-
-# the hansom, waiting at the far kerb, facing north, with its horse
-hx, hy = FX - 3.4, 5.6
-for sx in (-1, 1):
-    wx = hx + 0.75 * sx
-    ring = lathe(f"Hansom_Wheel_{sx}", [(0.8, -0.02), (0.86, -0.02), (0.86, 0.02), (0.8, 0.02)], (wx, hy, ZST + 0.86), M["coat"], stc, 32)
-    ring.rotation_euler = (0, math.pi / 2, 0)
-    for k in range(10):
-        a = k * math.pi / 5
-        rod(f"Hansom_Spoke_{sx}_{k}", (wx, hy, ZST + 0.86), (wx, hy + 0.8 * math.cos(a), ZST + 0.86 + 0.8 * math.sin(a)), 0.014, M["coat"], stc, segs=6)
-    cyl(f"Hansom_Hub_{sx}", (wx - 0.06 * sx, hy, ZST + 0.86), 0.07, 0.12, M["coat"], stc, 12).rotation_euler = (0, math.pi / 2 * sx, 0)
-box("Hansom_Axle", (hx - 0.8, hy - 0.03, ZST + 0.83), (hx + 0.8, hy + 0.03, ZST + 0.89), M["coat"], stc)
-box("Hansom_Body", (hx - 0.65, hy - 0.7, ZST + 0.95), (hx + 0.65, hy + 0.5, ZST + 2.5), M["coat"], stc, 0.08)
-box("Hansom_Apron", (hx - 0.6, hy + 0.5, ZST + 0.95), (hx + 0.6, hy + 0.56, ZST + 1.8), M["walnut"], stc)
-box("Hansom_Roof", (hx - 0.7, hy - 0.8, ZST + 2.5), (hx + 0.7, hy + 0.6, ZST + 2.58), M["coat"], stc)
-box("Hansom_Perch", (hx - 0.3, hy - 1.05, ZST + 2.3), (hx + 0.3, hy - 0.75, ZST + 2.45), M["coat"], stc)
-rod("Hansom_PerchStay", (hx, hy - 0.9, ZST + 2.3), (hx, hy - 0.6, ZST + 1.6), 0.02, M["coat"], stc)
-lathe("Hansom_Lamp", [(0, 0), (0.07, 0), (0.09, 0.2), (0, 0.24)], (hx + 0.72, hy + 0.45, ZST + 1.9), M["lamp_glass"], stc, 4)
-point_light("Hansom_Lamp_Flame", (hx + 0.72, hy + 0.45, ZST + 2.0), 10, 0.05, (1.0, 0.75, 0.45))
-for sx in (-1, 1):
-    rod(f"Hansom_Shaft_{sx}", (hx + 0.45 * sx, hy + 0.4, ZST + 1.2), (hx + 0.38 * sx, hy + 3.3, ZST + 1.3), 0.03, M["walnut"], stc)
-hz = ZST + 1.35            # the horse, head low, one hind hoof resting
-sphere("Horse_Body", (hx, hy + 2.6, hz), 0.42, M["horse"], stc, (0.62, 1.55, 0.72))
-for k, (dy, dz) in enumerate([(3.15, 0.3), (3.4, 0.5)]):
-    sphere(f"Horse_Neck_{k}", (hx, hy + dy, hz + dz), 0.2, M["horse"], stc, (0.7, 1.1, 1.3))
-sphere("Horse_Head", (hx, hy + 3.68, hz + 0.42), 0.13, M["horse"], stc, (0.8, 2.1, 0.9))
-for sx in (-1, 1):
-    rod(f"Horse_Ear_{sx}", (hx + 0.06 * sx, hy + 3.5, hz + 0.55), (hx + 0.07 * sx, hy + 3.48, hz + 0.68), 0.025, M["horse"], stc, 0.004)
-for k, (dx, dy, bend) in enumerate([(-0.17, 2.1, 0), (0.17, 2.1, 0.12), (-0.17, 3.05, 0), (0.17, 3.05, 0)]):
-    knee = (hx + dx, hy + dy + bend, ZST + 0.55)
-    rod(f"Horse_Leg_{k}a", (hx + dx, hy + dy, hz - 0.15), knee, 0.065, M["horse"], stc, 0.045)
-    rod(f"Horse_Leg_{k}b", knee, (hx + dx, hy + dy - bend * 0.5, ZST + 0.04 + bend * 0.3), 0.045, M["horse"], stc, 0.05)
-rod("Horse_Tail", (hx, hy + 1.98, hz + 0.15), (hx, hy + 1.85, hz - 0.55), 0.07, M["horse"], stc, 0.02)
 
 # ================================================================= THE MEWS (outside the south window)
 # Our house is on the corner: the side window looks across a yard wall and a cobbled mews to the
@@ -689,7 +656,7 @@ box("Mews_Privy", (0.3, S - 3.5, ZST), (1.6, S - 2.4, ZST + 2.2), M["brick"], st
 box("Mews_PrivyRoof", (0.2, S - 3.55, ZST + 2.2), (1.7, S - 2.3, ZST + 2.32), M["slate"], stc)
 box("Mews_BackWall", (-0.2, S - 0.15, ZST), (W + 0.15, S, 0), M["brick"], stc)       # our own house, below the window
 terrace("Back", FS, -14.0, 7, 5.2, ZST, stc, rng, lit=0.3, front=False)
-gas_lamp("Lamp_Mews", 2.4, S - 13.6, ZST, stc, power=45)
+gas_lamp("Lamp_Mews", 2.4, S - 13.6, ZST, stc, power=100)
 
 # shadow only: the neighbouring houses on our side of Baker Street (never drawn, never seen)
 box("Occluder_North", (-0.3, D + 0.3, ZST), (W + 0.15, 40, H + 4.0), M["brick"], stc)
@@ -699,15 +666,15 @@ person("Person_Watcher", "gent", (FX - 1.95, 1.9, ZST + 0.15), -90, hat="bowler"
 person("Person_Walker", "gent", (FX - 0.9, -3.0, ZST + 0.15), 180, hat="top", umbrella="furled", h=1.9)
 person("Person_Lady", "lady", (FX - 1.3, 8.0, ZST + 0.15), 0)
 person("Person_Lurker", "gent", (FX + 0.7, 4.75, ZST), -90, hat="bowler", scarf=True, h=1.75)
-person("Person_Cabman", "gent", (hx, hy - 0.9, ZST + 2.45 - 0.42), 180, hat="top", scarf=True, h=1.7)
 person("Person_Constable", "constable", (0.0, S - 12.0, ZST), 90, h=1.85)
 cat("Cat_Wall", (3.4, S - 15.0, ZST + 2.55), 180)     # on a scullery roof across the mews
 
 # ================================================================= the sky
 exc = C["13_Exterior"]
-box("Exterior_SkyE", (W + 70, -80, -30), (W + 70.5, 90, 70), M["sky_night"], exc)
-box("Exterior_SkyS", (-80, S - 60.5, -30), (80, S - 60, 70), M["sky_night"], exc)
-box("Exterior_SkyN", (-80, 90, -30), (90, 90.5, 70), M["sky_night"], exc)
+# one dome of night sky all round (hatched by the viewer, darker overhead, paler at the horizon and
+# round the moon), its faces turned inward
+dome = sphere("Exterior_SkyDome", (3.2, 1.0, 0.0), 160.0, M["sky_dome"], exc, segs=(48, 24))
+bm = bmesh.new(); bm.from_mesh(dome.data); bmesh.ops.reverse_faces(bm, faces=bm.faces); bm.to_mesh(dome.data); bm.free()
 MOON = Vector((-12.0, S - 56.0, 30.0))
 sphere("Exterior_Moon", tuple(MOON), 2.6, M["moon"], exc, segs=(32, 16))
 
@@ -715,10 +682,10 @@ sphere("Exterior_Moon", tuple(MOON), 2.6, M["moon"], exc, segs=(32, 16))
 # A quarter past four in the morning: the lamps and the fire light the room; the moon, low in the
 # south-west, comes in at the side window and lights the far side of Baker Street.
 sun_light("Moon", Vector((3.2, 1.0, 0.0)) - MOON, 4.5, 0.5)
-world_light(0.05)
+world_light(0.03)
 area_light("Window_Sky", (W - 0.05, 2.9, 3.1), (-1, 0, 0), 14, 1.3, 4.6)
 area_light("WindowS_Sky", ((SX0 + SX1) / 2, S + 0.05, 2.6), (0, 1, 0), 10, 1.1, 3.4)
-area_light("Room_Fill", (3.2, 1.0, H - 0.3), (0, 0, -1), 170, 5.0, 5.0)
-area_light("Room_Fill_S", (3.2, -1.6, H - 0.3), (0, 0, -1), 110, 4.0, 4.0)
+area_light("Room_Fill", (3.2, 1.0, H - 0.3), (0, 0, -1), 45, 5.0, 5.0)
+area_light("Room_Fill_S", (3.2, -1.6, H - 0.3), (0, 0, -1), 30, 4.0, 4.0)
 
 finish(OUT)

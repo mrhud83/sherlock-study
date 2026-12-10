@@ -98,7 +98,6 @@ const FIGURES = [
   { name: 'Person_Walker', walk: { path: [[FX - 0.9, -3.0], [FX - 0.9, 11.0]], speed: 0.55, pause: 3.0, fps: 5 } },
   { name: 'Person_Lady', walk: { path: [[FX - 1.3, 9.0], [FX - 1.3, -1.0]], speed: 0.4, pause: 4.0, fps: 4 } },
   { name: 'Person_Lurker', idle: { sway: 0.035, fps: 2, look: 0.35 } },
-  { name: 'Person_Cabman', idle: { sway: 0.025, fps: 2, look: 0.2 } },
   { name: 'Person_Constable', walk: { path: [[-1.0, S - 12.0], [9.0, S - 12.0]], speed: 0.45, pause: 5.0, fps: 4 } },
   { name: 'Cat_Wall', idle: { sway: 0.0, fps: 2, look: 0.5 } },
 ];
@@ -114,7 +113,10 @@ export default {
   eye: 1.62,
   // a slow, small glance left and right on first arrival
   intro: { delay: 1200, duration: 7000, amplitude: 0.26 },
-  ink: { exposure: 1.2, outdoorExposure: 0.42, fogNear: 6, fogFar: 90, fogMax: 0.3, fogMin: 0.0, unlitLight: 0.42 },
+  // night: deep shadow indoors with lit pools kept bright; outside darker still, a little mist, and
+  // the moon low in the south-west (its direction from the room, three.js axes)
+  ink: { exposure: 1.25, gamma: 1.05, outdoorExposure: 1.55, outdoorGamma: 1.4, fogNear: 10, fogFar: 120, fogMax: 0.22, fogMin: 0.0,
+    unlitLight: 0.36, skyZenith: 0.12, skyHorizon: 0.36, moonGlow: 0.6, moonDir: [-0.224, 0.419, 0.88] },
   portal: {
     anchor: 'GAME_LETTER', station: 'desk', hotspot: 'letter',
     url: 'https://mrhud83.github.io/dead-giveaway/', title: 'Dead Giveaway', back: 'Back to the study',

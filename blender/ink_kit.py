@@ -24,7 +24,7 @@ ATLAS = json.load(open(os.path.join(ROOT, "art", "atlas.json")))
 
 PAT = dict(PLAIN=0, DAMASK=1, FLEUR=2, RUG=3, FLOOR=4, BOOK=5, FLAME=6, PAPER=7,
            TREE=8, BOTANICAL=9, BOX_FRONT=10, BOX_TOP=11, NOTE=12, FRINGE=13, GLOW=14,
-           ATLAS=15, BRICK=16, LETTER=17)
+           ATLAS=15, BRICK=16, LETTER=17, SKY=18)
 
 ROOM = dict(W=6.0, D=5.0, H=3.0, S=0.0)
 C = {}
@@ -93,8 +93,8 @@ def base_palette():
         # out of doors
         brick=mat("brick", 0.5, "BRICK"), stucco=mat("stucco", 0.86), stone=mat("pavement", 0.8),
         road=mat("road", 0.62), pane=mat("window_dark", 0.05), sash=mat("sash_white", 0.93),
-        pane_lit=mat("window_lit", 0.97, "GLOW", emit=1.2, emit_col=(1.0, 0.8, 0.5)),
-        slate=mat("roof_slate", 0.32), sky_night=mat("sky_night", 0.42), moon=mat("moon", 1.0, "PAPER"),
+        pane_lit=mat("window_lit", 0.97, "GLOW", emit=3.0, emit_col=(1.0, 0.8, 0.5)),
+        slate=mat("roof_slate", 0.32), sky_night=mat("sky_night", 0.42), sky_dome=mat("sky_dome", 0.4, "SKY"), moon=mat("moon", 1.0, "PAPER"),
         lamp_glass=mat("lamp_glass", 0.97, "GLOW", emit=4.0, emit_col=(1.0, 0.78, 0.45)),
         # people
         coat=mat("coat_black", 0.1), fur=mat("coat_fur", 0.16), skin=mat("face_pale", 0.95),
@@ -707,7 +707,7 @@ def cat(name, loc, facing_deg=0.0):
 
 
 # ================================================================= street furniture
-def gas_lamp(name, x, y, z0, c, power=55):
+def gas_lamp(name, x, y, z0, c, power=130):
     lathe(f"{name}_Post", [(0, 0), (0.14, 0), (0.12, 0.3), (0.06, 0.45), (0.045, 3.0), (0.07, 3.1), (0, 3.12)], (x, y, z0), M["coat"], c, 12)
     box(f"{name}_Bar", (x - 0.03, y - 0.35, z0 + 2.65), (x + 0.03, y + 0.35, z0 + 2.69), M["coat"], c)
     lathe(f"{name}_Lantern", [(0, 0), (0.11, 0), (0.2, 0.5), (0, 0.5)], (x, y, z0 + 3.12), M["lamp_glass"], c, 4)

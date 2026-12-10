@@ -154,6 +154,16 @@ Each material carries `ink_albedo` (paper 1 … ink 0) and `ink_pattern`, a patt
   do too.
 - **People:** they move a frame at a time, like stop motion. Walkers pace to and fro and pause to look about;
   waiters shift their weight and turn their heads.
+- **Walking, precisely:** routes are straight runs joined by rounded corners. Speed is tabulated against
+  distance: a gentle start and stop, and slower round corners, so the body never turns faster than about 45°/s.
+  - The head aims at a point a little way ahead on the path, and only looks down, never aside, at furniture.
+  - Turns before setting off and on arrival go at about 75°/s, with only a quarter-second overlap with
+    stepping, so you always move the way you face.
+- **Tone:** separate tone curves indoors (`gamma`) and out (`outdoorGamma`, `outdoorExposure`) deepen the
+  shadows while keeping lamp pools, lit windows and moonlight bright. Only truly black materials go solid;
+  everything else stays cross-hatched, so its form reads even in deep shadow.
+- **Sky:** an inward-facing dome hatched by direction (pattern `SKY`): darkest overhead, paler at the horizon,
+  with a pale glow round the moon (`moonDir`).
 - **Lines:** outlines are a little under a CSS pixel wide. Hatching that would crowd closer than about two and a
   half pixels on screen (a road seen edge-on, say) is drawn as its average tone, so there is no moiré.
 - **Keys and links:** keys 1-4 and the arrow keys switch plates. Every station deep-links by slug (`#mantel`,

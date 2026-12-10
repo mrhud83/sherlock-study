@@ -17,13 +17,13 @@ import {
   positionLocal, fwidth, fract, abs, min, max, clamp, mix, smoothstep, select, sin, cos, floor, dot,
   time, mrt, output, normalView, packNormalToRGB, unpackRGBToNormal, pass, screenUV, screenSize,
   perspectiveDepthToViewZ, cameraNear, cameraFar, hash, length, log2, exp2,
-  modelWorldMatrix, modelWorldMatrixInverse, cameraPosition, mod,
+  modelWorldMatrix, modelWorldMatrixInverse, cameraPosition, mod, normalize, asin, atan,
 } from 'three/tsl';
 
 export const PAT = {
   PLAIN: 0, DAMASK: 1, FLEUR: 2, RUG: 3, FLOOR: 4, BOOK: 5, FLAME: 6, PAPER: 7,
   TREE: 8, BOTANICAL: 9, BOX_FRONT: 10, BOX_TOP: 11, NOTE: 12, FRINGE: 13, GLOW: 14,
-  ATLAS: 15, BRICK: 16, LETTER: 17,
+  ATLAS: 15, BRICK: 16, LETTER: 17, SKY: 18,
 };
 const linear = (hex) => new THREE.Color(hex);           // sRGB hex -> linear working colour
 export const PAPER = linear('#f2ece0');
@@ -36,6 +36,11 @@ const FPS = 6;                    // stop-motion rate for the fire
 export const inkParams = {
   exposure: uniform(1.15),       // baked light -> 0..1 shade
   outdoorExposure: uniform(1.0), // extra factor out of doors (below 1 for night)
+  gamma: uniform(0.6),           // tone curve indoors: higher = deeper shadow, lit pools kept bright
+  outdoorGamma: uniform(0.6),    // the same out of doors
+  // the night sky: tone overhead, at the horizon, and in the moon's glow; the moon's direction
+  skyZenith: uniform(0.16), skyHorizon: uniform(0.42), moonGlow: uniform(0.5),
+  moonDir: uniform(new THREE.Vector3(0, 0.45, 0.89)),
   strokePx: uniform(3.0),        // target spacing between pen strokes, in render pixels
   fogNear: uniform(3.0), fogFar: uniform(70.0), fogMax: uniform(0.78), fogMin: uniform(0.12),
   view: uniform(0),              // debug: 0 final, 1 value, 2 hatch, 3 patterns, 4 floor
@@ -124,17 +129,29 @@ export function createInkMaterial({ lightmap, lightScale = 1, patterns, decals, 
     const light = lightmap ? texture(lightmap, uv(1)).x.mul(lightScale) : float(lightScale);
     const outdoor = ink.w.oneMinus();
     const exposure = inkParams.exposure.mul(mix(float(1), inkParams.outdoorExposure, outdoor));
-    const shade = clamp(light.mul(exposure), 0, 1).pow(0.6);
+    const shade = clamp(light.mul(exposure), 0, 1).pow(mix(inkParams.gamma, inkParams.outdoorGamma, outdoor));
     const value = albedo.mul(shade).toVar();
+    // the sky dome: drawn by direction, not position — darkest overhead, paler toward the
+    // horizon, and a glow of pale paper round the moon
+    const isSky = is(PAT.SKY);
+    const sdir = normalize(positionWorld.sub(cameraPosition));
+    const elev = asin(clamp(sdir.y, -1, 1));
+    const azim = atan(sdir.x, sdir.z);
+    const glow = smoothstep(0.82, 0.997, dot(sdir, inkParams.moonDir.normalize()));
+    const skyTone = mix(inkParams.skyHorizon, inkParams.skyZenith, smoothstep(0.0, 0.7, elev)).add(glow.mul(inkParams.moonGlow));
+    value.assign(select(isSky, clamp(skyTone, 0, 1), value));
     // labelled art (spines, pictures, signs) keeps its own drawing legible: hatch it lightly
-    const dark = clamp(float(0.94).sub(value).div(0.86), 0, 1).mul(select(is(PAT.ATLAS), 0.45, 1.0)).toVar();
+    // Only truly black stuff (ebony, soot, glass at night) goes solid; everything else, however deep
+    // in shadow, stays dense cross-hatching so its form still reads.
+    const deepest = mix(float(0.905), float(1.0), smoothstep(0.16, 0.06, albedo));
+    const dark = clamp(float(0.94).sub(value).div(0.86), 0, 1).min(deepest).mul(select(is(PAT.ATLAS), 0.45, 1.0)).toVar();
 
     // ---- hatch plane: world coordinates on the dominant axis of the surface normal
     const n = normalWorld.abs();
     const p = positionWorld;
     const isY = n.y.greaterThan(max(n.x, n.z));
     const isX = n.x.greaterThan(n.z);
-    const q = select(isY, p.xz, select(isX, p.zy, p.xy)).toVar();
+    const q = select(isSky, vec2(azim, elev).mul(60.0), select(isY, p.xz, select(isX, p.zy, p.xy))).toVar();
     // metres per pixel, and the stroke spacing that keeps pen lines ~strokePx apart
     const fp = max(length(fwidth(q)).mul(0.7071), 1e-5).toVar();
     const BASE = 0.003;
@@ -147,7 +164,7 @@ export function createInkMaterial({ lightmap, lightScale = 1, patterns, decals, 
     // primary strokes run along the floorboards on floors and horizontally elsewhere, with a
     // slight per-material tilt so neighbouring surfaces don't line up like a machine drew them
     const tilt = hash(albedo.mul(997).add(pid.mul(31)).add(64)).sub(0.5).mul(0.22);
-    const a0 = select(isY, float(Math.PI / 2), float(0)).add(tilt);
+    const a0 = select(isY.and(isSky.not()), float(Math.PI / 2), float(0)).add(tilt);
     const d0 = vec2(cos(a0), sin(a0));
     const a1 = a0.add(0.96), a2 = a0.sub(0.96);
     const d1 = vec2(cos(a1), sin(a1)), d2 = vec2(cos(a2), sin(a2));
@@ -200,7 +217,7 @@ export function createInkMaterial({ lightmap, lightScale = 1, patterns, decals, 
     col = select(is(PAT.FLAME), fire, col);
     col = select(is(PAT.PAPER), color(PAPER), col);
     col = select(is(PAT.GLOW), mix(color(PAPER), vec3(1.0, 0.93, 0.78), 0.35), col);
-    col = mix(col, color(PAPER), fogAmount());
+    col = mix(col, color(PAPER), fogAmount().mul(select(isSky, 0.0, 1.0)));
     // the letter on the desk: the game's landing page, exactly as the page itself will look
     if (letter) col = select(is(PAT.LETTER), texture(letter, vec2(uv0.x, uv0.y.oneMinus())).xyz, col);
     const v = inkParams.view;

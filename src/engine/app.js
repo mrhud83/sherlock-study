@@ -28,7 +28,10 @@ const TAP_PX = 7, TAP_MS = 450;
 export async function start(room) {
   const BASE = import.meta.env.BASE_URL;
   const V = `?v=${__ASSET_VERSION__}`;   // cache-bust baked assets per content hash
-  for (const [k, v] of Object.entries(room.ink ?? {})) if (inkParams[k]) inkParams[k].value = v;
+  for (const [k, v] of Object.entries(room.ink ?? {})) {
+    if (!inkParams[k]) continue;
+    if (Array.isArray(v)) inkParams[k].value.set(...v); else inkParams[k].value = v;
+  }
 
   // ---------------------------------------------------------------- renderer
   const canvas = document.querySelector('#view');
