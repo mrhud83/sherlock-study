@@ -21,7 +21,7 @@ S = -2.6                       # the south wall (the door and a second window)
 ZST = -4.4                     # Baker Street, one flight of seventeen steps below the floor
 begin(W, D, H, S, collections=["01_Shell", "02_Fireplace", "03_Builtins", "04_Window",
                                "05_Station_ThinkingChair", "06_Station_Desk", "07_Station_PuzzleBox",
-                               "08_Furniture", "09_Props", "12_Street", "13_Exterior"])
+                               "08_Furniture", "09_Props", "12_Street", "13_Exterior", "14_Hall"])
 scene = kit.scene
 M.update(
     log=mat("logs", 0.55), flame=mat("flame", 1.0, "FLAME", emit=6.0, emit_col=(1.0, 0.62, 0.25)),
@@ -43,7 +43,10 @@ T = 0.15
 box("Floor", (0, S, -0.05), (W, D, 0), M["floor"], sh)
 box("Ceiling", (0, S, H), (W, D, H + 0.1), M["ceiling"], sh)
 box("Wall_N", (0, D, 0), (W, D + T, H), M["plaster"], sh)
-box("Wall_W", (-T, S, 0), (0, D, H), M["plaster"], sh)
+west = box("Wall_W", (-T, S, 0), (0, D, H), M["plaster"], sh)
+# West wall: a doorway (left of the chair) into the hall, which leads back to the dining room
+HY0, HY1, HZS = -0.05, 1.05, 2.45            # the opening, and its spring line (round-headed)
+boolean(west, prism("cut", arch_outline(HY0, HY1, -0.1, HZS), -T - 0.1, 0.1, M["plaster"], sh))
 # East wall with a tall arched window onto Baker Street (y 2.2-3.6, sill 0.65, spring 5.0, top 5.7)
 WY0, WY1, WZ0, WZS = 2.2, 3.6, 0.65, 5.0
 east = box("Wall_E", (W, S, 0), (W + T, D, H), M["plaster"], sh)
@@ -54,7 +57,8 @@ SX0, SX1, SZ0, SZS = 3.7, 4.9, 0.8, 4.3
 south = box("Wall_S", (0, S - T, 0), (W, S, H), M["plaster"], sh)
 boolean(south, slab_xz("cut", arch_outline(DX0, DX1, -0.1, DZ), S - T - 0.1, S + 0.1, M["plaster"], sh))
 boolean(south, slab_xz("cut", arch_outline(SX0, SX1, SZ0, SZS), S - T - 0.1, S + 0.1, M["plaster"], sh))
-for nm, a, b in [("N", (0, D - 0.03, 0), (W, D, 0.18)), ("W", (0, S, 0), (0.03, D, 0.18)),
+for nm, a, b in [("N", (0, D - 0.03, 0), (W, D, 0.18)), ("W_a", (0, S, 0), (0.03, HY0 - 0.12, 0.18)),
+                 ("W_b", (0, HY1 + 0.12, 0), (0.03, D, 0.18)),
                  ("E_a", (W - 0.03, S, 0), (W, WY0, 0.18)),
                  ("E_b", (W - 0.03, WY1, 0), (W, D, 0.18)),
                  ("S_a", (0, S, 0), (DX0 - 0.12, S + 0.03, 0.18)),
@@ -81,10 +85,10 @@ for x in (MX0 + 0.08, MX1 - 0.08):   # pilasters and corbels
 box("Mantel_Shelf", (MX0 - 0.1, CBY - 0.3, 1.42), (MX1 + 0.1, CBY, 1.5), M["marble"], fp, 0.02, 3)
 # hollow firebox: back wall, cheeks and hearth floor, so the fire shows through the arch
 box("Firebox_Back", (2.75, CBY + 0.3, 0), (3.65, CBY + 0.36, 1.05), M["soot"], fp)
-box("Firebox_Cheek_L", (2.72, CBY - 0.12, 0), (2.8, CBY + 0.36, 1.05), M["soot"], fp)
-box("Firebox_Cheek_R", (3.6, CBY - 0.12, 0), (3.68, CBY + 0.36, 1.05), M["soot"], fp)
-box("Firebox_Floor", (2.75, CBY - 0.12, 0), (3.65, CBY + 0.36, 0.03), M["soot"], fp)
-box("Firebox_Roof", (2.75, CBY - 0.12, 0.98), (3.65, CBY + 0.36, 1.05), M["soot"], fp)
+box("Firebox_Cheek_L", (2.72, CBY - 0.1, 0), (2.8, CBY + 0.36, 1.05), M["soot"], fp)
+box("Firebox_Cheek_R", (3.6, CBY - 0.1, 0), (3.68, CBY + 0.36, 1.05), M["soot"], fp)
+box("Firebox_Floor", (2.75, CBY - 0.1, 0), (3.65, CBY + 0.36, 0.03), M["soot"], fp)
+box("Firebox_Roof", (2.75, CBY - 0.1, 0.98), (3.65, CBY + 0.36, 1.05), M["soot"], fp)
 # open the arch through the chimney breast itself (new faces take the soot material)
 # (cut right through, so no wall is left standing on the firebox back to flicker against it)
 cb = bpy.data.objects["ChimneyBreast"]
@@ -168,7 +172,6 @@ for k in range(9):
     a = k * 2.4
     cg = cyl(f"Cigar_{k}", (2.05 + 0.07 * math.cos(a), CBY - 0.5 + 0.07 * math.sin(a), 0.22), 0.012, 0.16, M["log"], fp, 8)
     cg.rotation_euler = (0.25 * math.sin(a), 0.25 * math.cos(a), 0)
-skull("Skull", (3.73, CBY - 0.14, mz + 0.133), (0, 0, math.radians(18)), fp)    # resting on the Professor's treatise
 # A tall black urn by the hearth
 lathe("Urn", [(0, 0), (0.11, 0), (0.09, 0.05), (0.08, 0.12), (0.17, 0.32), (0.2, 0.48), (0.14, 0.66),
               (0.08, 0.74), (0.09, 0.8), (0.12, 0.83), (0, 0.84)], (4.3, CBY - 0.3, 0), M["urn"], fp, 28)
@@ -486,6 +489,14 @@ face_material(nt, M["paper"], lambda n: abs(n.z) < 0.5)
 lathe("BellJar", [(0.0, 0.0), (0.07, 0.0), (0.07, 0.14), (0.06, 0.18), (0.03, 0.2), (0.012, 0.21), (0.015, 0.235), (0, 0.24)],
       (3.85, 1.85, 0.6), M["glass"], pb, 20)
 lathe("BellJar_Base", [(0, 0), (0.085, 0), (0.085, 0.02), (0, 0.02)], (3.85, 1.85, 0.6), M["ebony"], pb, 20)
+# a candle in a glass beside the box, out until one comes to look at the box: then the viewer lights it
+# (its flame is exported unbaked, and its light is drawn live)
+hurricane_candle("BoxLamp", (2.62, 1.34, 0.6), pb, 0)
+bpy.data.objects.remove(bpy.data.objects["BoxLamp_Light"], do_unlink=True)
+_fl = bpy.data.objects["BoxLamp_Flame"]
+for _c in list(_fl.users_collection):
+    _c.objects.unlink(_fl)
+C["Movables"].objects.link(_fl)
 
 # ================================================================= THE REST OF THE ROOM
 fu2 = C["08_Furniture"]
@@ -551,8 +562,8 @@ for k in range(7):   # reagent bottles: glass, their contents, a stopper and a p
     box(f"Chem_Label_{k}", (0.134, y - 0.02, 1.3), (0.137, y + 0.02, 1.33), M["note"], pr)
 framed("Chart_Chem", "chemplate", pr, "W", -2.02, -0.98, 1.56, 2.36)
 
-# ---- the moor, on the west wall above the chair
-framed("Map_Dartmoor", "dartmoor", pr, "W", 0.1, 0.98, 1.75, 2.39)
+# ---- the moor, on the west wall above the cabinet
+framed("Map_Dartmoor", "dartmoor", pr, "W", 3.28, 4.16, 1.8, 2.44)     # over the cabinet
 
 # ---- by the door: a coat-stand with the Inverness and the travelling cap, and a stick-stand
 cs = (0.42, S + 0.38)
@@ -647,6 +658,101 @@ for k in range(4):
     arm.rotation_euler = (-math.sin(a) * math.pi / 2, math.cos(a) * math.pi / 2, 0)
     lathe(f"Gasolier_Globe_{k}", [(0, 0), (0.05, 0), (0.08, 0.08), (0.06, 0.16), (0.04, 0.18), (0, 0.18)], (ax, ay, gz + 0.12), M["glass"], fu2, 16)
 
+
+# ================================================================= THE HALL, AND THE DINING ROOM BEYOND
+# Through the doorway left of the chair: a long, narrow, papered hall with a runner down it, a hall
+# table and its candle, a glass over it; at the far end the dining-room doors stand open on a table
+# laid for six under a lit candelabrum.
+hl = C["14_Hall"]
+HX0, HX1, HW0, HW1, HH = -4.6, -0.15, -0.35, 1.45, 3.6          # hall interior: x, y, ceiling
+box("Hall_Floor", (HX0 - 0.15, HW0 - 0.15, -0.05), (0.0, HW1 + 0.15, 0), M["floor"], hl)
+box("Hall_Ceiling", (HX0 - 0.15, HW0 - 0.15, HH), (-0.15, HW1 + 0.15, HH + 0.1), M["ceiling"], hl)
+box("Hall_WallS", (HX0 - 0.15, HW0 - 0.15, 0), (-0.15, HW0, HH), M["damask"], hl)
+box("Hall_WallN", (HX0 - 0.15, HW1, 0), (-0.15, HW1 + 0.15, HH), M["damask"], hl)
+for nm, y0_, y1_ in (("S", HW0, HW0 + 0.03), ("N", HW1 - 0.03, HW1)):
+    box(f"Hall_Skirting_{nm}", (HX0, y0_, 0), (-0.15, y1_, 0.16), M["trim"], hl)
+    box(f"Hall_Rail_{nm}", (HX0, y0_ if nm == "S" else y1_ - 0.025, 0.95), (-0.15, y0_ + 0.025 if nm == "S" else y1_, 1.0), M["walnut"], hl)
+box("Hall_Runner", (HX0 + 0.1, HW0 + 0.45, 0), (-0.25, HW1 - 0.45, 0.008), M["rug"], hl)
+# the dining-room end: a wall with a wide round-headed opening, double doors folded back
+DY0, DY1, DZS = HW0 + 0.2, HW1 - 0.2, 2.2
+endw = box("Hall_EndWall", (HX0 - 0.15, HW0 - 0.15, 0), (HX0, HW1 + 0.15, HH), M["damask"], hl)
+boolean(endw, prism("cut", arch_outline(DY0, DY1, -0.1, DZS), HX0 - 0.3, HX0 + 0.1, M["damask"], hl))
+for nm, y0_, y1_ in (("S", DY0 - 0.12, DY0), ("N", DY1, DY1 + 0.12)):
+    box(f"Hall_EndArchitrave_{nm}", (HX0, y0_, 0), (HX0 + 0.035, y1_, DZS + 0.65), M["trim"], hl)
+for sy, y_ in ((-1, DY0), (1, DY1)):
+    lf = box(f"Hall_DiningDoor_{sy}", (-0.03, min(0, 0.6 * -sy), 0), (0.03, max(0, 0.6 * -sy), 2.6), M["walnut"], hl)
+    lf.location = (HX0 - 0.1, y_, 0); lf.rotation_euler = (0, 0, sy * math.radians(-62))
+# our own door, open and folded back against the hall's south wall
+dl = box("Hall_StudyDoor", (-1.05, -0.03, 0), (0, 0.03, 2.4), M["walnut"], hl)
+dl.location = (-0.15, HY0 + 0.02, 0); dl.rotation_euler = (0, 0, math.radians(14))
+sphere("Hall_StudyDoor_Knob", (-1.06, HY0 - 0.17, 1.0), 0.03, M["brass"], hl)
+for nm, a, b in [("L", (0, HY0 - 0.14, 0), (0.035, HY0, HZS + 0.68)), ("R", (0, HY1, 0), (0.035, HY1 + 0.14, HZS + 0.68)),
+                 ("T", (0, HY0 - 0.18, HZS + 0.68), (0.05, HY1 + 0.18, HZS + 0.8))]:
+    box(f"Hall_Architrave_{nm}", a, b, M["trim"], sh, 0.008)
+# the hall table with a candlestick, a glass hung above it, prints on the opposite wall, a hat-stand
+box("Hall_Table", (-2.55, HW1 - 0.36, 0.78), (-1.45, HW1, 0.82), M["walnut"], hl, 0.006)
+for i, x in enumerate((-2.5, -1.5)):
+    for j, y in enumerate((HW1 - 0.32, HW1 - 0.04)):
+        turned_leg(f"Hall_TableLeg_{i}{j}", (x, y, 0), 0.78, M["walnut"], hl)
+hurricane_candle("Hall_Candle", (-1.75, HW1 - 0.18, 0.82), hl, 14)
+lathe("Hall_Salver", [(0, 0), (0.12, 0), (0.13, 0.012), (0, 0.012)], (-2.2, HW1 - 0.2, 0.82), M["brass"], hl, 20)
+box("Hall_Mirror_Frame", (-2.45, HW1 - 0.04, 1.2), (-1.55, HW1, 2.25), M["ebony"], hl, 0.006)
+box("Hall_Mirror_Glass", (-2.38, HW1 - 0.05, 1.27), (-1.62, HW1 - 0.04, 2.18), M["pane"], hl)
+for k, (cell, x0_) in enumerate((("rooftops", -3.7), ("gloria", -1.4))):
+    box(f"Hall_Print_{k}_Frame", (x0_ - 0.04, HW0, 1.36), (x0_ + 0.76, HW0 + 0.03, 1.98), M["ebony"], hl, 0.004)
+    art(f"Hall_Print_{k}", cell, (x0_, HW0 + 0.02, 1.4), (x0_ + 0.72, HW0 + 0.036, 1.94), hl, FACE_N)
+lathe("Hall_HatStand", [(0, 0), (0.16, 0), (0.14, 0.04), (0.025, 0.08), (0.02, 1.8), (0.035, 1.84), (0, 1.9)], (-3.9, HW1 - 0.25, 0), M["ebony"], hl, 14)
+lathe("Hall_HatStand_Hat", [(0, 0), (0.15, 0), (0.15, 0.012), (0.09, 0.02), (0.088, 0.16), (0, 0.17)], (-3.86, HW1 - 0.22, 1.74), M["coat"], hl, 20)
+# a gas sconce, turned low
+lathe("Hall_Sconce", [(0, 0), (0.04, 0), (0.07, 0.08), (0.06, 0.15), (0, 0.16)], (-3.1, HW0 + 0.12, 2.05), M["lamp_glass"], hl, 12)
+rod("Hall_Sconce_Arm", (-3.1, HW0, 2.0), (-3.1, HW0 + 0.12, 2.05), 0.01, M["brass"], hl)
+point_light("Hall_Sconce_Flame", (-3.1, HW0 + 0.12, 2.12), 22, 0.05, (1.0, 0.75, 0.45))
+
+# the dining room
+RX0_, RX1_, RY0_, RY1_, RH_ = -9.4, HX0 - 0.15, -2.2, 3.3, 4.4
+box("Dining_Floor", (RX0_ - 0.15, RY0_ - 0.15, -0.05), (RX1_, RY1_ + 0.15, 0), M["floor"], hl)
+box("Dining_Ceiling", (RX0_ - 0.15, RY0_ - 0.15, RH_), (RX1_, RY1_ + 0.15, RH_ + 0.1), M["ceiling"], hl)
+box("Dining_WallW", (RX0_ - 0.15, RY0_ - 0.15, 0), (RX0_, RY1_ + 0.15, RH_), M["damask"], hl)
+box("Dining_WallS", (RX0_ - 0.15, RY0_ - 0.15, 0), (RX1_, RY0_, RH_), M["damask"], hl)
+box("Dining_WallN", (RX0_ - 0.15, RY1_, 0), (RX1_, RY1_ + 0.15, RH_), M["damask"], hl)
+box("Dining_WallE_S", (RX1_ - 0.01, RY0_ - 0.15, 0), (RX1_, HW0 - 0.15, RH_), M["damask"], hl)
+box("Dining_WallE_N", (RX1_ - 0.01, HW1 + 0.15, 0), (RX1_, RY1_ + 0.15, RH_), M["damask"], hl)
+box("Dining_WallE_T", (RX1_ - 0.01, HW0 - 0.15, HH + 0.1), (RX1_, HW1 + 0.15, RH_), M["damask"], hl)
+box("Dining_Rug", (-8.8, -0.8, 0), (-5.6, 1.9, 0.01), M["rug"], hl)
+# the table, laid for six, under a five-branched candelabrum
+TX, TY = -7.2, 0.55
+box("Dining_TableTop", (TX - 1.25, TY - 0.55, 0.74), (TX + 1.25, TY + 0.55, 0.78), M["walnut"], hl, 0.01)
+box("Dining_Cloth", (TX - 1.2, TY - 0.5, 0.78), (TX + 1.2, TY + 0.5, 0.782), M["paper"], hl)
+for i, x in enumerate((TX - 1.15, TX + 1.15)):
+    for j, y in enumerate((TY - 0.45, TY + 0.45)):
+        turned_leg(f"Dining_TableLeg_{i}{j}", (x, y, 0), 0.74, M["walnut"], hl, 1.4)
+for k, x in enumerate((TX - 0.8, TX, TX + 0.8)):
+    side_chair(f"Dining_ChairN_{k}", (x, TY + 0.8, 0), 0, hl, M["leather"])
+    side_chair(f"Dining_ChairS_{k}", (x, TY - 0.8, 0), 180, hl, M["leather"])
+    for sy in (-1, 1):
+        lathe(f"Dining_Plate_{k}_{sy}", [(0, 0), (0.11, 0), (0.125, 0.012), (0, 0.012)], (x, TY + 0.32 * sy, 0.782), M["china"], hl, 20)
+        lathe(f"Dining_Glass_{k}_{sy}", [(0, 0), (0.03, 0), (0.008, 0.01), (0.006, 0.08), (0.03, 0.1), (0.035, 0.17), (0.034, 0.17)], (x + 0.16, TY + 0.4 * sy, 0.782), M["glass"], hl, 12)
+lathe("Dining_Candelabrum", [(0, 0), (0.1, 0), (0.09, 0.02), (0.03, 0.05), (0.02, 0.38), (0.035, 0.42), (0, 0.44)], (TX, TY, 0.782), M["brass"], hl, 16)
+for k in range(5):
+    a = k * 2 * math.pi / 5
+    cx, cy = TX + 0.17 * math.cos(a) * (k > 0), TY + 0.17 * math.sin(a) * (k > 0)
+    cz = 0.782 + (0.5 if k == 0 else 0.4)
+    if k:
+        rod(f"Dining_CandelabrumArm_{k}", (TX, TY, 0.782 + 0.3), (cx, cy, cz), 0.008, M["brass"], hl)
+    cyl(f"Dining_Candle_{k}", (cx, cy, cz), 0.011, 0.16, M["china"], hl, 10)
+    flame_tongue(f"Dining_Flame_{k}", (cx, cy, cz + 0.162), 0.034, 0.0075, hl)
+point_light("Dining_CandleLight", (TX, TY, 1.45), 70, 0.15, (1.0, 0.72, 0.42))
+# a sideboard under a great dark picture on the far wall, and the curtained window on the north wall
+box("Dining_Sideboard", (RX0_, -0.6, 0.15), (RX0_ + 0.55, 1.7, 0.95), M["walnut"], hl, 0.01)
+box("Dining_SideboardTop", (RX0_, -0.65, 0.95), (RX0_ + 0.6, 1.75, 0.99), M["walnut"], hl, 0.008)
+for k, y in enumerate((-0.2, 0.55, 1.3)):
+    lathe(f"Dining_Tureen_{k}", [(0, 0), (0.08, 0), (0.12, 0.08), (0.1, 0.14), (0.03, 0.16), (0.02, 0.2), (0, 0.2)], (RX0_ + 0.3, y, 0.99), M["china"] if k != 1 else M["brass"], hl, 16)
+box("Dining_Picture_Frame", (RX0_, -0.35, 1.5), (RX0_ + 0.05, 1.45, 2.85), M["ebony"], hl, 0.006)
+art("Dining_Picture", "reichenbach", (RX0_ + 0.04, -0.27, 1.58), (RX0_ + 0.056, 1.37, 2.77), hl, FACE_E)
+curtain_y("Dining_Curtain_W", -8.7, -7.75, 3.6, RY1_ - 0.05, M["curtain"], hl, folds=5)
+curtain_y("Dining_Curtain_E", -7.75, -6.8, 3.6, RY1_ - 0.05, M["curtain"], hl, folds=5)
+box("Dining_CurtainRod", (-8.9, RY1_ - 0.14, 3.6), (-6.6, RY1_ - 0.1, 3.64), M["ebony"], hl)
+
 # ================================================================= BAKER STREET, AT NIGHT (outside the east window)
 # The street is one flight below the floor. Across it stands a terrace of tall brick houses with a
 # few windows still lit: a tobacconist's, lodgings to let, and a covered passage beside the shop
@@ -661,7 +767,24 @@ box("Street_PavementFar", (FX - 2.5, -30, ZST), (FX, 40, ZST + 0.15), M["stone"]
 for k in range(-8, 11):                               # kerbstones and paving joints
     box(f"Street_Kerb_{k}", (FX - 2.52, k * 3.6, ZST), (FX - 2.46, k * 3.6 + 3.55, ZST + 0.16), M["stucco"], stc)
     box(f"Street_KerbNear_{k}", (W + 2.56, k * 3.6, ZST), (W + 2.62, k * 3.6 + 3.55, ZST + 0.16), M["stucco"], stc)
-houses = terrace("House", FE, -18.6, 9, 5.6, ZST, stc, rng, lit=0.22, front=True, passage=(4, 3.95, 5.55, 3.0))
+houses = terrace("House", FE, -18.6, 9, 5.6, ZST, stc, rng, lit=0.22, front=True, passage=(4, 3.95, 5.55, 3.0),
+                 force_lit={"House_3_W01", "House_3_W02", "House_4_W10"})
+# people in three of the lit windows, seen only as their shapes against the light: a couple talking,
+# a woman pouring out for an old man, a man pacing with his hands behind him. The viewer moves them.
+def win_rect(hi, fi, ci):
+    a0, a1, _ = houses[hi]
+    cols = [a0 + 0.9, (a0 + a1) / 2, a1 - 0.9]
+    wz, hgt, wdt = [(ZST + 4.5, 2.6, 1.05), (ZST + 8.0, 2.1, 0.95), (ZST + 11.1, 1.5, 0.85)][fi]
+    return (cols[ci] - wdt / 2 + 0.06, cols[ci] + wdt / 2 - 0.06, wz, wz + hgt)
+r = win_rect(3, 0, 1); am = (r[0] + r[1]) / 2
+window_figure("Sil_Wife", "woman", FE, am - 0.2, r[2] - 0.35, 1, r, stc)
+window_figure("Sil_Husband", "man", FE, am + 0.22, r[2] - 0.38, -1, r, stc)
+r = win_rect(3, 0, 2); am = (r[0] + r[1]) / 2
+window_figure("Sil_Pourer", "woman", FE, am + 0.2, r[2] - 0.35, -1, r, stc)
+window_figure("Sil_OldMan", "old", FE, am - 0.24, r[2] - 0.62, 1, r, stc)     # seated
+r = win_rect(4, 1, 0); am = (r[0] + r[1]) / 2
+window_figure("Sil_Pacer", "man", FE, am, r[2] - 0.4, 1, r, stc, hat=False)
+
 SHOP, PASSAGE = 3, 4
 for hi, (a0, a1, top) in enumerate(houses):
     nm = f"House_{hi}"
@@ -718,7 +841,6 @@ gas_lamp("Lamp_Mews", 2.4, S - 13.6, ZST, stc, power=100)
 box("Occluder_North", (-0.3, D + 0.3, ZST), (W + 0.15, 40, H + 4.0), M["brick"], stc)
 
 # ---- the people, drawn as Gorey drew them; the viewer moves them a frame at a time
-person("Person_Watcher", "gent", (FX - 1.95, 1.9, ZST + 0.15), -90, hat="bowler", umbrella="open")
 cat("Cat_Wall", (3.4, S - 15.0, ZST + 2.55), 180)     # on a scullery roof across the mews
 
 # ================================================================= the sky

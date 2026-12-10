@@ -4,27 +4,18 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="theme-color" content="#f2ece0" />
-    <meta name="description" content="An explorable pen-and-ink study, in four plates." />
+    <meta name="description" content="An explorable pen-and-ink study." />
     <title>The Detective's Study</title>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=IM+Fell+English:ital@0;1&family=IM+Fell+English+SC&display=swap" rel="stylesheet" />
   </head>
   <body>
-    <header class="masthead">
-      <h1>The Detective&rsquo;s Study</h1>
-      <p id="plate-no">Plate I</p>
-    </header>
-
     <main class="plate">
-      <div class="frame">
-        <canvas id="view" aria-label="Drawing of the study. Drag to look around."></canvas>
-        <p id="hint">drag to look about &middot; press a thing to go to it</p>
-      </div>
-      <p class="caption"><em id="caption"></em></p>
+      <canvas id="view" aria-label="Drawing of the study. Drag to look around."></canvas>
+      <div id="caption" role="status" aria-live="polite"><p></p></div>
+      <p id="hint">drag to look &middot; press a thing to go to it</p>
     </main>
-
-    <nav id="stations" aria-label="Plates"></nav>
 
     <div id="loading" role="status">
       <p>Sharpening the nibs&hellip;</p>

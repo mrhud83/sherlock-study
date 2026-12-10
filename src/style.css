@@ -12,44 +12,74 @@
 html, body { margin: 0; height: 100%; }
 body {
   background: var(--paper); color: var(--ink); font-family: var(--fell);
-  display: grid; grid-template-rows: auto 1fr auto; height: 100dvh; overflow: hidden;
-  padding: calc(env(safe-area-inset-top) + 10px) 16px calc(env(safe-area-inset-bottom) + 10px);
-  -webkit-tap-highlight-color: transparent; overscroll-behavior: none;
+  height: 100dvh; overflow: hidden;
+  -webkit-tap-highlight-color: transparent; overscroll-behavior: none; -webkit-user-select: none; user-select: none;
 }
 
-.masthead { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding: 2px 2px 8px; }
-h1 { margin: 0; font: 400 22px/1.1 var(--fell-sc); letter-spacing: 0.02em; }
-#plate-no { margin: 0; font: italic 15px/1 var(--fell); color: var(--ink-soft); white-space: nowrap; }
-
-.plate { min-height: 0; display: grid; grid-template-rows: 1fr auto; justify-items: center; }
-.frame {
-  position: relative; width: 100%; height: 100%; min-height: 0;
-  border: 2px solid var(--ink); padding: 3px;
-  box-shadow: inset 0 0 0 1px var(--paper), inset 0 0 0 2px var(--ink);
-}
+/* the drawing is the whole page */
+.plate { position: fixed; inset: 0; }
 #view { display: block; width: 100%; height: 100%; touch-action: none; cursor: grab; background: var(--paper); }
 #view:active { cursor: grabbing; }
-.caption { margin: 8px 0 0; text-align: center; font: italic 17px/1.3 var(--fell); min-height: 1.3em; }
+
+/* what one is looking at: a small slip of paper near the top */
+#caption {
+  position: fixed; top: calc(env(safe-area-inset-top) + 12px); left: 50%; translate: -50% -6px; z-index: 2;
+  width: max-content; max-width: min(30em, calc(100vw - 32px)); margin: 0;
+  padding: 6px 13px 7px; background: var(--paper); border: 1px solid var(--ink);
+  font: italic 15px/1.3 var(--fell); text-align: center; text-wrap: balance;
+  opacity: 0; pointer-events: none; transition: opacity 0.35s ease, translate 0.35s ease;
+}
+#caption p { margin: 0; }
+#caption.on { opacity: 1; translate: -50% 0; }
+body.diving #caption, body.in-game #caption { opacity: 0; }
 
 #hint {
-  position: absolute; left: 50%; bottom: 14px; translate: -50% 0; margin: 0;
+  position: fixed; left: 50%; bottom: calc(env(safe-area-inset-bottom) + 178px); translate: -50% 0; margin: 0; z-index: 2;
   padding: 3px 12px; background: var(--paper); border: 1px solid var(--ink);
   font: italic 14px var(--fell); pointer-events: none; white-space: nowrap;
-  transition: opacity 0.6s ease; animation: hint-out 0.6s ease 6s forwards;
+  transition: opacity 0.6s ease; animation: hint-out 0.6s ease 7s forwards;
 }
+body:has(#controls.desk) #hint { bottom: calc(env(safe-area-inset-bottom) + 64px); }
 #hint.gone { opacity: 0; }
 @keyframes hint-out { to { opacity: 0; } }
 
-#stations { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; padding-top: 10px; }
-#stations button {
-  appearance: none; background: transparent; color: var(--ink); cursor: pointer;
-  border: 1px solid transparent; border-radius: 0; padding: 4px 2px 5px;
-  display: flex; flex-direction: column; align-items: center; gap: 1px; min-height: 44px;
-  font: 400 14px/1.1 var(--fell-sc);
+/* ---------------------------------------------------------------- the dial and the quick places */
+#controls {
+  position: fixed; left: 50%; bottom: calc(env(safe-area-inset-bottom) + 18px); translate: -50% 0; z-index: 2;
+  display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 10px;
+  width: min(100vw - 24px, 560px); pointer-events: none;
 }
-#stations .n { font: italic 13px/1 var(--fell); color: var(--ink-soft); }
-#stations button[aria-pressed="true"] { border-color: var(--ink); box-shadow: inset 0 0 0 2px var(--paper), inset 0 0 0 3px var(--ink); }
-#stations button:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+#dial { width: 84px; height: 84px; pointer-events: auto; touch-action: none; cursor: pointer; }
+#controls.desk #dial { display: none; }
+#controls.desk { grid-template-columns: 1fr 1fr; gap: 6px; bottom: calc(env(safe-area-inset-bottom) + 16px); }
+#dial svg { width: 100%; height: 100%; overflow: visible; }
+#dial .ring { fill: rgba(242, 236, 224, 0.82); stroke: var(--ink); stroke-width: 1.4; stroke-linecap: round; }
+#dial .tick, #dial .arrow { fill: none; stroke: var(--ink); stroke-width: 1.2; stroke-linecap: round; stroke-linejoin: round; }
+#dial .knob { transition: transform 0.25s ease; }
+#dial.held .knob { transition: none; }
+#dial .knob circle { fill: var(--paper); stroke: var(--ink); stroke-width: 1.3; }
+#dial .knob .dot { fill: var(--ink); stroke: none; }
+#dial.held .ring { stroke-width: 1.8; }
+
+.anchors { display: flex; flex-direction: column; gap: 5px; }
+.anchors.left { align-items: flex-end; }
+.anchors.right { align-items: flex-start; }
+#controls.desk .anchors { flex-direction: row; flex-wrap: wrap; }
+#controls.desk .anchors.left { justify-content: flex-end; }
+.anchors button {
+  appearance: none; margin: 0; cursor: pointer; color: var(--ink);
+  padding: 3px 10px 4px; background: var(--paper); border: 1px solid var(--ink); border-radius: 0;
+  font: italic 15px/1.2 var(--fell); white-space: nowrap; min-height: 30px;
+  opacity: 0; pointer-events: none;
+  transition: opacity 0.28s ease, translate 0.38s cubic-bezier(0.2, 0.7, 0.2, 1);
+  transition-delay: calc(var(--i) * 35ms);
+}
+.anchors.left button { translate: 46px 0; }
+.anchors.right button { translate: -46px 0; }
+#controls.open .anchors button { opacity: 1; translate: 0 0; pointer-events: auto; }
+.anchors button[aria-pressed="true"] { text-decoration: underline; text-underline-offset: 3px; text-decoration-thickness: 1px; }
+.anchors button:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; opacity: 1; translate: 0 0; pointer-events: auto; }
+body.diving #controls, body.in-game #controls { display: none; }
 
 #loading {
   position: fixed; inset: 0; display: grid; place-content: center; justify-items: center; gap: 12px;
@@ -61,11 +91,7 @@ h1 { margin: 0; font: 400 22px/1.1 var(--fell-sc); letter-spacing: 0.02em; }
 #loading.done { opacity: 0; pointer-events: none; }
 
 @media (min-width: 760px) {
-  body { padding: 18px 28px 16px; }
-  h1 { font-size: 28px; }
-  .caption { font-size: 20px; }
-  #stations { max-width: 640px; margin: 0 auto; width: 100%; }
-  #stations button { font-size: 16px; }
+  #caption { font-size: 17px; }
 }
 @media (prefers-reduced-motion: reduce) { #hint { animation: none; } }
 
@@ -77,7 +103,6 @@ h1 { margin: 0; font: 400 22px/1.1 var(--fell-sc); letter-spacing: 0.02em; }
 }
 #tip.on { opacity: 1; }
 body.diving #tip { display: none; }
-.caption { max-width: 34em; margin-inline: auto; }
 
 /* ---------------------------------------------------------------- the desk letter -> the game */
 /* The homepage sits on the letter exactly as it will fill the window: same size, same colours.
@@ -100,4 +125,4 @@ body.diving #tip { display: none; }
 }
 #dive.full .leave { opacity: 1; pointer-events: auto; transition-delay: 0.3s; }
 body.diving #hint { display: none; }
-body.in-game .frame canvas { visibility: hidden; }
+body.in-game #view { visibility: hidden; }

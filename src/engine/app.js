@@ -3,11 +3,14 @@
 //   start(room)   room = the description in src/rooms/<name>.js (see src/rooms/study.js)
 //
 // Mechanics, the same for every room:
-//   * stations: places to stand; the plates on the bottom bar, the rest reached by pressing things;
+//   * stations: places to stand or sit; reached by pressing things, or the quick anchors by the dial;
 //   * pressing: a raycast; the smallest hotspot box containing the hit point wins ("pass" boxes,
 //     such as windows, also catch presses that go straight through them);
-//   * walking: round the furniture at eye height, looking where one goes (src/engine/walk.js);
-//   * looking: drag all the way round, pinch or scroll to zoom; a glance round on first arrival;
+//   * walking: the shortest way round the furniture, facing what one came to see before one gets
+//     there, sitting down as a person sits (src/engine/walk.js); or walking freely with the dial
+//     (touch) or W A S D (src/engine/controls.js);
+//   * looking: drag all the way round (with a little momentum), pinch or scroll to zoom;
+//   * lamps: a candle lit when one arrives somewhere, its light drawn live;
 //   * figures: people outside moved a frame at a time (src/engine/figures.js);
 //   * portal: a sheet of paper that is a web page, pressed to enter it (src/engine/portal.js).
 import * as THREE from 'three/webgpu';
@@ -17,8 +20,9 @@ import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { createInkMaterial, createInkPipeline, inkParams, PAPER } from './ink.js';
 import { createPortal } from './portal.js';
 import { createFigures } from './figures.js';
-import { planWalk, stepWalk } from './walk.js';
-import { createPerformance } from './performance.js';
+import { planWalk, stepWalk, createRoam } from './walk.js';
+import { createPerformance, pivoted } from './performance.js';
+import { createControls } from './controls.js';
 import { b } from './coords.js';
 
 const FRAME_ASPECT = 9 / 16;           // stations are composed for portrait
@@ -78,22 +82,20 @@ export async function start(room) {
 
   // ---------------------------------------------------------------- stations
   const STATIONS = room.stations;
-  const roman = (n) => [['X', 10], ['IX', 9], ['V', 5], ['IV', 4], ['I', 1]]
-    .reduce((acc, [s, v]) => { while (n >= v) { acc += s; n -= v; } return acc; }, '');
-  STATIONS.forEach((s, i) => {
-    s.numeral = roman(i + 1);
+  STATIONS.forEach((s) => {
     s.position = b(...s.pos);
-    const dir = b(...s.at).sub(s.position).normalize();
+    s.atV = b(...s.at);
+    const dir = s.atV.clone().sub(s.position).normalize();
     s.yaw = Math.atan2(-dir.x, -dir.z);
     s.pitch = Math.asin(THREE.MathUtils.clamp(dir.y, -1, 1));
   });
   const bySlug = Object.fromEntries(STATIONS.map((s, i) => [s.slug, i]));
   const HOTSPOTS = room.hotspots;
-  const plates = room.plates.map((slug) => bySlug[slug]);
+  const anchors = (room.anchors ?? []).filter((slug) => slug in bySlug);
 
   const view = { pos: new THREE.Vector3(), yaw: 0, pitch: 0, fov: 60, raw: false };
   const look = { yaw: 0, pitch: 0, zoom: 1 };
-  let current = 0;
+  let current = 0;          // the station one is at, or -1 when one has walked off on one's own
   let walk = null;
   let intro = null;
 
@@ -141,6 +143,36 @@ export async function start(room) {
     pickables.push(o);
   });
 
+  // ---------------------------------------------------------------- a candle lit on arrival
+  // room.lamps: [{station, flame}] — the flame is an unbaked mesh; its light is drawn live by the ink
+  const lamps = (room.lamps ?? []).map((l) => {
+    const flame = pivoted(gltf.scene.getObjectByName(l.flame));
+    if (!flame) return null;
+    flame.visible = false;
+    const pos = new THREE.Vector3();
+    flame.getWorldPosition(pos); pos.y += 0.03;
+    return { ...l, flame, pos, level: 0, want: 0, t0: 0 };
+  }).filter(Boolean);
+  function lampsFor(slug) { for (const l of lamps) { const on = l.station === slug; if (on !== !!l.want) { l.want = on ? 1 : 0; l.t0 = performance.now(); } } }
+  function updateLamps(now, dt) {
+    let best = null;
+    for (const l of lamps) {
+      const k = 1 - Math.exp(-dt / (l.want ? 0.35 : 0.5));
+      l.level += (l.want - l.level) * k;
+      // lighting it: a match, a sputter or two, then a steady small flame that still breathes
+      const since = (now - l.t0) / 1000;
+      const sputter = l.want && since < 1.1 ? (Math.sin(since * 31) > 0.2 ? 1 : 0.25) * Math.min(1, since * 2.2) : 1;
+      const breathe = 0.86 + 0.08 * Math.sin(now / 1000 * 7.3) + 0.06 * Math.sin(now / 1000 * 17.9 + 1.3);
+      l.out = l.level * sputter * breathe;
+      l.flame.visible = l.out > 0.04;
+      l.flame.scale.set(1, Math.max(0.05, l.out), 1);
+      if (!best || l.out > best.out) best = l;
+    }
+    if (best) { inkParams.lampPos.value.copy(best.pos); inkParams.lampPower.value = best.out * (best.power ?? 0.3); }
+  }
+
+  // ---------------------------------------------------------------- going to places
+  let speedNow = 0, yawRate = 0, pitchRate = 0;
   function goTo(i, { instant = false } = {}) {
     const s = STATIONS[i];
     if (portal?.busy) return;
@@ -149,23 +181,49 @@ export async function start(room) {
       return;
     }
     intro = null;
-    if (STATIONS[current] && i !== current && current === portalStation) portal?.depart();
+    if (current >= 0 && i !== current && current === portalStation) portal?.depart();
     if (i === portalStation) portal?.preload();
     const fromFov = view.raw ? view.fov : fovFor(view.fov, look.zoom);
-    const from = { pos: view.pos.clone(), yaw: view.yaw + look.yaw, pitch: view.pitch + look.pitch };
+    // whatever one was looking at becomes where one is looking from
+    const from = { pos: view.pos.clone(), yaw: view.yaw + look.yaw, pitch: view.pitch + look.pitch,
+      yawRate: yawRate + inertia.yaw, pitchRate: pitchRate + inertia.pitch, v: speedNow };
+    inertia.yaw = inertia.pitch = 0;
     current = i;
     look.yaw = look.pitch = 0; look.zoom = 1;
+    lampsFor(null);
     if (instant) {
       view.pos.copy(s.position); view.yaw = s.yaw; view.pitch = s.pitch; view.fov = s.fov; view.raw = false; walk = null;
-      if (i === portalStation) portal?.arrive();
+      arrive();
     } else {
-      const approach = s.approach ? s.approach : null;
-      walk = planWalk(from, { pos: s.position, yaw: s.yaw, pitch: s.pitch, sit: !!s.sit, approach },
-        { obstacles: room.obstacles, eye: room.eye, bounds: room.bounds, v0: walk ? speedNow : 0 });
+      walk = planWalk(from, { pos: s.position, yaw: s.yaw, pitch: s.pitch, at: s.atV, sit: !!s.sit, stand: s.stand },
+        { obstacles: room.obstacles, eye: room.eye });
       walk.fromFov = fromFov;
       view.yaw = from.yaw; view.pitch = from.pitch;
     }
     ui.select(i);
+  }
+  function arrive() {
+    const s = STATIONS[current];
+    if (current === portalStation) portal?.arrive();
+    lampsFor(s.slug);
+    if (room.performance && current === bySlug[room.performance.station] && (pendingPerformance || s.autoplay)) perf?.start();
+    pendingPerformance = false;
+  }
+  // walking off on one's own (the dial, or the keys)
+  function wander() {
+    if (current < 0 && !walk) return;
+    if (portal?.busy) return;
+    if (perf?.active && !leaving) { leaving = true; perf.stop().then(() => { leaving = false; }); }
+    if (current === portalStation) portal?.depart();
+    intro = null;
+    view.yaw += look.yaw; view.pitch += look.pitch; look.yaw = look.pitch = 0;
+    if (view.raw) { view.raw = false; }
+    view.fov = STATIONS[current >= 0 ? current : 0].fov;
+    roam.reset(walk ? speedNow : 0);
+    walk = null;
+    current = -1;
+    lampsFor(null);
+    ui.select(-1);
   }
 
   // ---------------------------------------------------------------- pressing things
@@ -200,48 +258,64 @@ export async function start(room) {
   }
   function press(h) {
     if (!h) return;
-    if (room.performance && h.slug === room.performance.hotspot) {
+    goToSlug(h.slug);
+  }
+  function goToSlug(slug) {
+    if (room.performance && (slug === room.performance.hotspot || slug === room.performance.station)) {
       const seat = bySlug[room.performance.station];
       perf?.prime();
       if (current === seat && !walk) { if (!perf.active) perf.start(); }
       else { goTo(seat); pendingPerformance = true; }
       return;
     }
-    if (room.portal && h.slug === room.portal.hotspot) {
+    if (room.portal && slug === room.portal.hotspot) {
       if (current === portalStation && !walk) portal.enter(); else goTo(portalStation);
       return;
     }
-    const i = bySlug[h.slug];
-    if (i !== current || walk) goTo(i);
+    const i = bySlug[slug];
+    if (i !== undefined && (i !== current || walk)) goTo(i);
   }
 
-  // ---------------------------------------------------------------- input
+  // ---------------------------------------------------------------- input: looking
+  // Drag to look (with a little momentum when you let go), pinch or scroll to zoom. The dial's finger
+  // is its own, so one can walk with one finger and look about with another.
   const pointers = new Map();
-  let pinch0 = 0, zoom0 = 1, down = null;
+  const inertia = { yaw: 0, pitch: 0 };
+  let pinch0 = 0, zoom0 = 1, down = null, dragV = { yaw: 0, pitch: 0, t: 0 };
   canvas.addEventListener('pointerdown', (e) => {
     try { canvas.setPointerCapture(e.pointerId); } catch { /* synthetic events */ }
-    pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    pointers.set(e.pointerId, { x: e.clientX, y: e.clientY, t: performance.now() });
     down = pointers.size === 1 ? { x: e.clientX, y: e.clientY, t: performance.now(), moved: 0 } : null;
     if (pointers.size === 2) {
       const [a, c] = [...pointers.values()];
       pinch0 = Math.hypot(a.x - c.x, a.y - c.y); zoom0 = look.zoom;
     }
+    inertia.yaw = inertia.pitch = 0;
+    dragV = { yaw: 0, pitch: 0, t: performance.now() };
     intro = null;
     ui.hideHint();
   });
   canvas.addEventListener('pointermove', (e) => {
     const p = pointers.get(e.pointerId);
     if (!p) { if (e.pointerType === 'mouse') hover(e); return; }
-    if (portal?.busy || walk || (perf?.active && !perf.playing)) return;
+    if (portal?.busy || walk) { p.x = e.clientX; p.y = e.clientY; return; }
+    const now = performance.now();
     const dx = e.clientX - p.x, dy = e.clientY - p.y;
-    p.x = e.clientX; p.y = e.clientY;
+    const dtm = Math.max(1, now - p.t) / 1000;
+    p.x = e.clientX; p.y = e.clientY; p.t = now;
     if (down) down.moved += Math.abs(dx) + Math.abs(dy);
     if (pointers.size === 1) {
       if (down && down.moved < TAP_PX) return;          // still might be a tap
       const k = THREE.MathUtils.degToRad(camera.fov) / canvas.clientHeight;
       look.yaw += dx * k;                                   // all the way round, if you like
       const pitch = THREE.MathUtils.clamp(view.pitch + look.pitch + dy * k, -PITCH_LIMIT, PITCH_LIMIT);
+      const dp = pitch - view.pitch - look.pitch;
       look.pitch = pitch - view.pitch;
+      // how fast the drag is going (smoothed), for the momentum after letting go
+      const a = Math.min(1, dtm / 0.06);
+      dragV.yaw += (dx * k / dtm - dragV.yaw) * a;
+      dragV.pitch += (dp / dtm - dragV.pitch) * a;
+      dragV.t = now;
     } else if (pointers.size === 2) {
       const [a, c] = [...pointers.values()];
       const d = Math.hypot(a.x - c.x, a.y - c.y);
@@ -250,6 +324,10 @@ export async function start(room) {
   });
   const up = (e) => {
     const wasTap = down && pointers.size === 1 && down.moved < TAP_PX && performance.now() - down.t < TAP_MS;
+    if (pointers.size === 1 && down && down.moved >= TAP_PX && performance.now() - dragV.t < 80) {
+      inertia.yaw = THREE.MathUtils.clamp(dragV.yaw, -4, 4) * 0.55;
+      inertia.pitch = THREE.MathUtils.clamp(dragV.pitch, -3, 3) * 0.4;
+    }
     pointers.delete(e.pointerId); pinch0 = 0;
     if (wasTap && e.type === 'pointerup' && !portal?.busy) press(pick(e.clientX, e.clientY));
     down = null;
@@ -260,13 +338,10 @@ export async function start(room) {
     e.preventDefault();
     look.zoom = THREE.MathUtils.clamp(look.zoom * Math.exp(e.deltaY * 0.001), 0.55, 1.1);
   }, { passive: false });
-  window.addEventListener('keydown', (e) => {
+  addEventListener('keydown', (e) => {
     if (portal?.busy) return;
     const n = Number(e.key);
-    if (n >= 1 && n <= plates.length) goTo(plates[n - 1]);
-    const at = plates.indexOf(current);
-    if (e.key === 'ArrowRight') goTo(plates[(at + 1) % plates.length]);
-    if (e.key === 'ArrowLeft') goTo(plates[(at + plates.length - 1) % plates.length]);
+    if (n >= 1 && n <= Math.min(9, anchors.length)) goToSlug(anchors[n - 1]);
   });
 
   // hovering with a mouse: say what a press would do
@@ -274,14 +349,17 @@ export async function start(room) {
   tip.id = 'tip';
   document.body.append(tip);
   let hoverAt = 0;
+  function labelFor(slug) {
+    if (room.portal && slug === room.portal.hotspot) return current === portalStation ? 'Read the letter' : STATIONS[portalStation].label;
+    if (room.performance && slug === room.performance.hotspot) return current === bySlug[room.performance.station] ? '' : STATIONS[bySlug[room.performance.station]].label;
+    return bySlug[slug] === current ? '' : STATIONS[bySlug[slug]]?.label ?? '';
+  }
   function hover(e) {
     const now = performance.now();
     if (now - hoverAt < 90 || portal?.busy || walk) return;
     hoverAt = now;
     const h = pick(e.clientX, e.clientY);
-    const isPortal = h && room.portal && h.slug === room.portal.hotspot;
-    const label = !h ? '' : isPortal ? (current === portalStation ? 'Read the letter' : STATIONS[portalStation].label)
-      : bySlug[h.slug] === current ? '' : STATIONS[bySlug[h.slug]].label;
+    const label = h ? labelFor(h.slug) : '';
     canvas.style.cursor = label ? 'pointer' : '';
     tip.textContent = label;
     tip.classList.toggle('on', !!label);
@@ -289,27 +367,32 @@ export async function start(room) {
   }
   canvas.addEventListener('pointerleave', () => { tip.classList.remove('on'); canvas.style.cursor = ''; });
 
+  // ---------------------------------------------------------------- walking freely
+  const roam = createRoam({ floor: room.floor ?? [room.bounds], obstacles: room.obstacles, eye: room.eye });
+  const controls = createControls({
+    anchors: anchors.map((slug) => ({ slug, label: STATIONS[bySlug[slug]].short ?? STATIONS[bySlug[slug]].label })),
+    onAnchor: (slug) => goToSlug(slug),
+    onStart: () => ui.hideHint(),
+  });
+
   // ---------------------------------------------------------------- UI
   const ui = (() => {
-    const nav = document.querySelector('#stations');
-    const caption = document.querySelector('#caption');
-    const plateNo = document.querySelector('#plate-no');
+    const box = document.querySelector('#caption');
+    const text = box.querySelector('p');
     const hint = document.querySelector('#hint');
-    const buttons = plates.map((i) => {
-      const s = STATIONS[i];
-      const btn = document.createElement('button');
-      btn.type = 'button';
-      btn.innerHTML = `<span class="n">${s.numeral}</span><span class="l">${s.label}</span>`;
-      btn.addEventListener('click', () => goTo(i));
-      nav.append(btn);
-      return [i, btn];
-    });
+    hint.textContent = controls.coarse ? 'drag to look · the dial to walk · press a thing to go to it'
+      : 'drag to look · W A S D to walk · press a thing to go to it';
+    let swap = 0;
     return {
       select(i) {
-        buttons.forEach(([j, btn]) => btn.setAttribute('aria-pressed', String(i === j)));
-        caption.textContent = STATIONS[i].caption;
-        plateNo.textContent = `Plate ${STATIONS[i].numeral}`;
-        history.replaceState(null, '', `#${STATIONS[i].slug}`);
+        const s = STATIONS[i];
+        controls.select(s?.slug ?? null);
+        clearTimeout(swap);
+        box.classList.remove('on');
+        if (s) {
+          swap = setTimeout(() => { text.textContent = s.caption; box.classList.add('on'); }, 260);
+          history.replaceState(null, '', `#${s.slug}`);
+        } else history.replaceState(null, '', location.pathname + location.search);
       },
       hideHint() { hint.classList.add('gone'); },
     };
@@ -332,29 +415,46 @@ export async function start(room) {
   const perf = room.performance ? createPerformance({ root: gltf.scene, names: room.performance, base: BASE }) : null;
   let leaving = false, pendingPerformance = false;
 
-  const startAt = bySlug[location.hash.slice(1)] ?? 0;
+  const startAt = bySlug[location.hash.slice(1)] ?? bySlug[room.start] ?? 0;
   goTo(startAt, { instant: true });
-  if (startAt === 0 && room.intro) intro = { t0: performance.now() + room.intro.delay, ...room.intro };
+  if (startAt === (bySlug[room.start] ?? 0) && room.intro) intro = { t0: performance.now() + room.intro.delay, ...room.intro };
+  setTimeout(() => controls.show(4200), 900);   // show, once, where one can go
 
   let last = performance.now();
-  let speedNow = 0;
   const lastPos = new THREE.Vector3();
+  let lastYaw = 0, lastPitch = 0;
   const ease = (x) => (x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2);
   renderLoop = (now) => {
     const dt = Math.min(0.1, (now - last) / 1000); last = now;
-    const s = STATIONS[current];
+    // walking off with the dial or the keys
+    if (controls.active && !portal?.busy) wander();
+    if (current < 0) {
+      // fold any looking about into the view: in free walking there is no station to come back to
+      view.yaw += look.yaw; view.pitch += look.pitch; look.yaw = look.pitch = 0;
+      const inp = controls.input;
+      roam.step(view, inp, dt, inp.level);
+      view.pitch = THREE.MathUtils.clamp(view.pitch, -PITCH_LIMIT, PITCH_LIMIT);
+    }
+    const s = STATIONS[current >= 0 ? current : 0];
     if (walk) {
       const walking = stepWalk(walk, view, now);
-      const k = Math.min(1, (now - walk.start) / walk.dur);
+      const k = Math.min(1, (now - walk.start) / (walk.T * 1000));
       view.raw = true;
       view.fov = THREE.MathUtils.lerp(walk.fromFov, fovFor(s.fov, 1), ease(k));
       if (!walking) {
         walk = null;
         view.raw = false; view.fov = s.fov;
-        if (current === portalStation) portal?.arrive();
-        if (pendingPerformance && room.performance && current === bySlug[room.performance.station]) perf?.start();
-        pendingPerformance = false;
+        arrive();
       }
+    }
+    // momentum after a drag: the look carries on a little and slows
+    if (inertia.yaw || inertia.pitch) {
+      look.yaw += inertia.yaw * dt;
+      const pitch = THREE.MathUtils.clamp(view.pitch + look.pitch + inertia.pitch * dt, -PITCH_LIMIT, PITCH_LIMIT);
+      look.pitch = pitch - view.pitch;
+      const f = Math.exp(-dt / 0.32);
+      inertia.yaw *= f; inertia.pitch *= f;
+      if (Math.abs(inertia.yaw) + Math.abs(inertia.pitch) < 0.01) inertia.yaw = inertia.pitch = 0;
     }
     if (intro && now > intro.t0) {
       // look a little to the left, then a little to the right, then settle back
@@ -362,10 +462,15 @@ export async function start(room) {
       look.yaw = intro.amplitude * Math.sin(2 * Math.PI * ease(k));
       if (k >= 1) { look.yaw = 0; intro = null; }
     }
-    // how fast the eye is moving over the floor (so a new walk can carry on at the same pace)
-    speedNow = dt > 0 ? Math.hypot(view.pos.x - lastPos.x, view.pos.z - lastPos.z) / dt : 0;
-    lastPos.copy(view.pos);
+    // how the eye is moving (so a new walk can carry on at the same pace and turn)
+    if (dt > 0) {
+      speedNow = Math.hypot(view.pos.x - lastPos.x, view.pos.z - lastPos.z) / dt;
+      yawRate = Math.atan2(Math.sin(view.yaw - lastYaw), Math.cos(view.yaw - lastYaw)) / dt;
+      pitchRate = (view.pitch - lastPitch) / dt;
+    }
+    lastPos.copy(view.pos); lastYaw = view.yaw; lastPitch = view.pitch;
     figures.update(now / 1000);
+    updateLamps(now, dt);
     // no idle sway: a still camera keeps the pen strokes still
     camera.position.copy(view.pos);
     camera.rotation.set(view.pitch + look.pitch, view.yaw + look.yaw, 0, 'YXZ');
@@ -381,5 +486,6 @@ export async function start(room) {
   loading.classList.add('done');
   setTimeout(() => loading.remove(), 800);
   console.info(`[${room.name}] ${backend}`);
-  window.__study = { renderer, scene, camera, goTo, inkParams, ink, view, look, portal, STATIONS, pick, figures, perf };
+  window.__study = { renderer, scene, camera, goTo, goToSlug, inkParams, ink, view, look, portal, STATIONS, pick, figures, perf, controls, lamps,
+    get walk() { return walk; }, get current() { return current; } };
 }

@@ -5,6 +5,9 @@
 // each one does:
 //   { name, walk: { path: [[x, y], ...] (Blender floor plan), speed, pause, fps } }   pacing to and fro
 //   { name, idle: { sway, fps, look } }                                               waiting, fidgeting
+//   { name, arm, act: { facing, cycle, fps, keys: [[t, {arm, lean, a, flip}], ...] } } a silhouette in a
+//       lit window, acting a little scene on a loop: `arm` (radians, swung forward from hanging),
+//       `lean` (forward), `a` (metres along the facade), `flip` (+1/-1, which way it faces; held)
 import * as THREE from 'three/webgpu';
 import { pivoted } from './performance.js';
 
@@ -17,6 +20,10 @@ export function createFigures(root, specs) {
     const o = pivoted(root.getObjectByName(spec.name));
     if (!o) { console.warn(`[figures] no ${spec.name}`); continue; }
     const f = { o, spec, base: o.position.clone(), yaw0: o.rotation.y, seed: figures.length * 17 + 3 };
+    if (spec.arm) {
+      f.arm = pivoted(root.getObjectByName(spec.arm));
+      if (f.arm) { o.updateMatrixWorld(true); o.attach(f.arm); }
+    }
     if (spec.walk) {
       const pts = spec.walk.path.map(([x, y]) => new THREE.Vector2(x, y));
       let total = 0;
@@ -37,6 +44,24 @@ export function createFigures(root, specs) {
       }
     }
     return { p: w.pts[0].clone(), d: new THREE.Vector2(0, 1) };
+  }
+
+  // a value of one property at time c of the loop: straight between keys, or held (flip)
+  function sample(keys, cycle, c, prop, held) {
+    const ks = keys.filter((k) => k[1][prop] !== undefined);
+    if (!ks.length) return undefined;
+    let i = ks.length - 1;
+    for (let j = 0; j < ks.length; j++) if (ks[j][0] <= c) i = j;
+    const k0 = ks[i], k1 = ks[(i + 1) % ks.length];
+    if (held || ks.length === 1) return (k0[0] <= c ? k0 : ks[ks.length - 1])[1][prop];
+    let t0 = k0[0], t1 = k1[0];
+    let cc = c;
+    if (t0 > cc) t0 -= cycle;
+    if (t1 <= t0) t1 += cycle;
+    if (cc < t0) cc += cycle;
+    const k = Math.min(1, Math.max(0, (cc - t0) / Math.max(1e-6, t1 - t0)));
+    const e = k * k * (3 - 2 * k);
+    return k0[1][prop] + (k1[1][prop] - k0[1][prop]) * e;
   }
 
   function update(seconds) {
@@ -63,6 +88,20 @@ export function createFigures(root, specs) {
         const heading = Math.atan2(d.x, -d.y);
         const glance = moving ? 0 : (hash(f.seed + Math.floor(seconds / 1.4)) - 0.5) * 0.9;
         o.rotation.set(0, heading + glance, moving ? (frame % 2 ? 0.025 : -0.025) : 0);
+      } else if (spec.act) {
+        const { fps = 6, cycle, keys, facing = 1 } = spec.act;
+        const tq = Math.floor((seconds + f.seed * 0.37) * fps) / fps;     // held poses
+        const c = tq % cycle;
+        const a = sample(keys, cycle, c, 'a') ?? 0;
+        const lean = sample(keys, cycle, c, 'lean') ?? 0;
+        const arm = sample(keys, cycle, c, 'arm') ?? 0;
+        const flip = sample(keys, cycle, c, 'flip', true) ?? 1;
+        const a1 = sample(keys, cycle, c + 1 / fps, 'a') ?? 0;
+        const stepUp = Math.abs(a1 - a) > 0.004 && Math.floor(tq * fps) % 2 ? 0.012 : 0;
+        o.position.set(f.base.x, f.base.y + stepUp, f.base.z - a);       // facade 'a' is Blender y = -z here
+        o.rotation.set(-lean * facing, 0, 0);
+        o.scale.set(1, 1, flip);
+        if (f.arm) f.arm.rotation.set(arm * facing, 0, 0);
       } else if (spec.idle) {
         const { sway = 0.03, fps = 3, look = 0.25 } = spec.idle;
         const frame = Math.floor(seconds * fps);

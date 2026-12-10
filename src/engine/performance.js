@@ -69,8 +69,18 @@ export function createPerformance({ root, names, base = '' }) {
       if (state !== 'idle') return;
       state = 'playing';
       violin.visible = bow.visible = false;            // taken up off the cushion
-      if (rec && rec.ok && await rec.play()) using = rec;
-      else { synth.play(); using = synth; }
+      if (rec && rec.ok && await rec.play()) { using = rec; return; }
+      if (rec && rec.ok && !navigator.userActivation?.hasBeenActive) {
+        // a browser plays nothing until the page has been touched: begin at the first touch or key
+        using = rec;
+        const go = () => {
+          removeEventListener('pointerdown', go, true); removeEventListener('keydown', go, true);
+          if (state === 'playing' && using === rec) rec.play();
+        };
+        addEventListener('pointerdown', go, true); addEventListener('keydown', go, true);
+        return;
+      }
+      synth.play(); using = synth;
     },
     async stop() {
       if (state === 'idle') return;

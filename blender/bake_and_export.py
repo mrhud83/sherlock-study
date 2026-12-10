@@ -32,7 +32,7 @@ os.makedirs(TEX_DIR, exist_ok=True)
 
 SAMPLES = 16 if QUICK else 128
 RES_DIV = 4 if QUICK else 1
-ATLAS_RES = {"Shell": 2048, "FireplaceBuiltins": 1024, "Furniture": 2048, "Props": 1024, "Street": 1024}
+ATLAS_RES = {"Shell": 2048, "FireplaceBuiltins": 1024, "Furniture": 2048, "Props": 1024, "Street": 1024, "Hall": 1024}
 MARGIN_PX = 16
 DECALS = {8, 9, 10, 11, 12, 15, 17}  # TREE, BOTANICAL, BOX_FRONT, BOX_TOP, NOTE, ATLAS, LETTER
 PAT_ATLAS = 15
@@ -94,6 +94,8 @@ def atlas_for(o):
     colls = {c.name for c in o.users_collection}
     if "12_Street" in colls:
         return "Street"
+    if "14_Hall" in colls:
+        return "Hall"
     if o.name.startswith(PROP_NAMES) or "09_Props" in colls:
         return "Props"
     if colls & {"01_Shell", "04_Window"}:
@@ -172,7 +174,7 @@ def write_ink(o):
                 uv.data[li].uv = (fu, fv)
             elif pat == PAT_FLAME and flame_base is not None:
                 # flames: (height above the flame's own base, its full height), for the viewer's animation
-                uv.data[li].uv = (max(0.0, me.vertices[me.loops[li].vertex_index].co.z - flame_base), flame_h)
+                uv.data[li].uv = (max(0.0, (o.matrix_world @ me.vertices[me.loops[li].vertex_index].co).z - flame_base), flame_h)
             else:
                 uv.data[li].uv = r
             col.data[li].color = (albedo, pat / PATTERN_DIV, emit, outdoor)
@@ -256,6 +258,8 @@ for m in bpy.data.materials:
     if not m.node_tree:
         continue
     for n in m.node_tree.nodes:
+        if n.type == "BSDF_PRINCIPLED" and m.name.startswith("window_lit"):
+            n.inputs["Emission Strength"].default_value = 0.0
         if n.type == "BSDF_PRINCIPLED":
             n.inputs["Base Color"].default_value = (0.8, 0.8, 0.8, 1)
             n.inputs["Metallic"].default_value = 0.0

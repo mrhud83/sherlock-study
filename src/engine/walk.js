@@ -1,11 +1,22 @@
-// Walking from one place to another as a person would: up at eye height, round the furniture
-// rather than over it, the head turned the way one is going, a glance down at whatever one is
-// stepping round, and only at the end a turn to look at the thing one came to see.
+// Moving about a room as a person does.
+//
+//   * Pressing a thing walks you to it by the shortest way, stepping round only what is in the way
+//     (furniture, the walls either side of a doorway), on gently rounded corners.
+//   * You turn toward the way out as you begin, slowly, to walk; while walking you look where you are
+//     going, and as soon as the thing you came to see is roughly ahead you turn your eyes to it, so
+//     you are already facing it when you arrive. Nothing is left for a last-moment turn.
+//   * If you must face away from the way you came (a seat), you walk to the spot in front of it at
+//     standing height, turn round the shorter way, and then lower yourself into it.
+//   * Every angle is followed by a critically damped spring, and speed is eased in and out, so the
+//     view never jerks, even when one walk interrupts another.
 //
 // Floor-plan coordinates are Blender's (x east, y north); three.js positions are (x, z, -y).
 import * as THREE from 'three/webgpu';
 
 const inside = (p, r, m = 0) => p[0] > r[0] - m && p[0] < r[2] + m && p[1] > r[1] - m && p[1] < r[3] + m;
+const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
+const smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+const yawOf = (dx, dy) => Math.atan2(-dx, dy);              // floor-plan direction -> camera yaw
 
 function segHits(a, c, r) {
   // Liang-Barsky against the (slightly shrunk) rectangle interior
@@ -50,20 +61,14 @@ export function route(a, c, obstacles) {
   return path;
 }
 
-const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
-const smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
-const inRoom = (p, b) => !b || (p[0] > b[0] && p[0] < b[2] && p[1] > b[1] && p[1] < b[3]);
-
-/**
- * Straight runs joined by gentle rounded corners: the path one actually walks.
- */
+/** Straight runs joined by rounded corners: the path one actually walks. */
 function filleted(pts) {
   const path = new THREE.CurvePath();
   if (pts.length < 3) { path.add(new THREE.LineCurve(pts[0], pts[pts.length - 1])); return path; }
   let cur = pts[0];
   for (let i = 1; i < pts.length - 1; i++) {
     const A = pts[i - 1], P = pts[i], B = pts[i + 1];
-    const r = Math.min(1.0, A.distanceTo(P) * 0.5, B.distanceTo(P) * 0.5);
+    const r = Math.min(0.8, A.distanceTo(P) * 0.5, B.distanceTo(P) * 0.5);
     const p1 = P.clone().add(A.clone().sub(P).normalize().multiplyScalar(r));
     const p2 = P.clone().add(B.clone().sub(P).normalize().multiplyScalar(r));
     if (cur.distanceTo(p1) > 1e-4) path.add(new THREE.LineCurve(cur, p1));
@@ -74,155 +79,208 @@ function filleted(pts) {
   return path;
 }
 
+/** One step of a critically damped spring (implicit, so stable at any frame rate). */
+export function spring(x, v, target, omega, dt) {
+  const f = 1 + 2 * dt * omega, oo = omega * omega, hoo = dt * oo, hhoo = dt * hoo;
+  const inv = 1 / (f + hhoo);
+  return [(f * x + dt * v + hhoo * target) * inv, (v + hoo * (target - x)) * inv];
+}
+
+const SPEED = 1.15, ACC = 0.75, OMEGA = 1.0;     // m/s walking pace; m/s^2 easing; bends: rad/s at most
+const TURN = 1.5;                                 // rad/s, turning on the spot
+const SPRING = 4.5;                               // how closely the eyes follow (1/s)
+const MAX_TURN = 1.65;                            // rad/s, the fastest the head ever turns
+
 /**
- * Plan a walk. from/to: {pos: Vector3 (three.js), yaw, pitch, sit?, approach?: [x, y]}.
- *
- * The rule: one walks the way one faces. So the route ends with a straight run *along the
- * direction one will be looking* at the destination; arriving, one is already facing the thing.
- * The only turning is at the start (toward the way out), at a person's pace, before stepping off,
- * and — for a seat — the turn to sit down.
- * opts: {obstacles, eye, speed, bounds: [x0, y0, x1, y1] (floor plan of the room)}
+ * Plan a move. from: {pos (three.js), yaw, pitch, yawRate?, pitchRate?, v?}
+ * to: {pos, yaw, pitch, at (Vector3 looked at), sit?: bool, stand?: [x, y] (where one stands to sit)}
+ * opts: {obstacles, eye (standing eye height)}
  */
-export function planWalk(from, to, { obstacles = [], eye = 1.62, speed = 1.0, bounds = null, v0 = 0 } = {}) {
-  const a = [from.pos.x, -from.pos.z], c = [to.pos.x, -to.pos.z];
-  const dist = Math.hypot(c[0] - a[0], c[1] - a[1]);
-  const rects = obstacles.map((o) => o.rect);
-  const free = (p) => inRoom(p, bounds) && !rects.some((r) => p[0] > r[0] && p[0] < r[2] && p[1] > r[1] && p[1] < r[3]);
-  // the run-up: a point behind the destination along its view, as far back as is clear (<= 1.2 m)
-  let pre = null;
-  if (to.approach) pre = to.approach;
-  else if (dist > 0.6) {
-    const fx = -Math.sin(to.yaw), fy = Math.cos(to.yaw);          // floor-plan forward of the destination view
-    // only when one comes at it from in front: a run-up behind a place one has already passed would
-    // mean walking by and doubling back
-    const toward = ((c[0] - a[0]) * fx + (c[1] - a[1]) * fy) / dist;
-    if (toward > 0.25)
-    for (let d = Math.min(1.2, dist * 0.6); d >= 0.35; d -= 0.15) {
-      const p = [c[0] - fx * d, c[1] - fy * d];
-      if (free(p) && route(p, c, obstacles).length === 2) { pre = p; break; }
-    }
-  }
-  const path = pre ? [...route(a, pre, obstacles), c] : route(a, c, obstacles);
-  const pts = path.map((p) => new THREE.Vector2(p[0], p[1]))
+export function planWalk(from, to, { obstacles = [], eye = 1.62 } = {}) {
+  const a = [from.pos.x, -from.pos.z];
+  const c = to.sit && to.stand ? to.stand : [to.pos.x, -to.pos.z];
+  const pts = route(a, c, obstacles).map((p) => new THREE.Vector2(p[0], p[1]))
     .filter((p, i, arr) => i === 0 || p.distanceTo(arr[i - 1]) > 0.05);
-  const length = dist < 0.05 || pts.length < 2 ? 0 : (pts.length > 1 ? filleted(pts).getLength() : 0);
-  const curve = length > 0 ? filleted(pts) : null;
+  const walking = pts.length > 1 && pts[0].distanceTo(pts[pts.length - 1]) > 0.25;
+  const curve = walking ? filleted(pts) : null;
+  const length = curve ? curve.getLength() : 0;
 
-  // walking speed against distance: a gentle start and stop, slower round corners
-  const N = 400, OMEGA = 0.85, ACC = 0.45;          // an unhurried start and stop
-  const ts = new Float32Array(N + 1);
+  // the pace along the path: walking speed, slower round bends, eased in and out (and starting at
+  // the speed one already had, if this interrupts another walk)
+  const N = 300, ts = new Float32Array(N + 1);
   if (curve) {
-    const ang = [];
+    const ds = length / N, ang = [], cap = new Float32Array(N + 1), v = new Float32Array(N + 1);
     for (let i = 0; i <= N; i++) { const d = curve.getTangentAt(Math.min(0.9999, i / N)); ang.push(Math.atan2(d.y, d.x)); }
-    const ds = length / N;
-    // the fastest one would go at each step: walking pace, slower where the path bends
-    const cap = new Float32Array(N + 1);
     for (let i = 0; i <= N; i++) {
-      const a0 = ang[Math.max(0, i - 2)], a1 = ang[Math.min(N, i + 2)];
-      const curv = Math.abs(wrap(a1 - a0)) / (ds * (Math.min(N, i + 2) - Math.max(0, i - 2)));
-      cap[i] = Math.max(0.12, Math.min(Math.max(speed, v0), OMEGA / Math.max(curv, 1e-3)));
+      const i0 = Math.max(0, i - 3), i1 = Math.min(N, i + 3);
+      const curv = Math.abs(wrap(ang[i1] - ang[i0])) / (ds * (i1 - i0));
+      cap[i] = Math.max(0.25, Math.min(SPEED, OMEGA / Math.max(curv, 1e-3) + 0.25));
     }
-    // then limit acceleration both ways, so one eases into and out of every bend: start at the pace
-    // one was already going (if this walk interrupted another), finish at a standstill
-    const v = new Float32Array(N + 1);
-    v[0] = Math.min(cap[0], Math.max(v0, 0.04));
-    for (let i = 1; i <= N; i++) v[i] = Math.min(cap[i], Math.sqrt(v[i - 1] * v[i - 1] + 2 * ACC * ds));
-    v[N] = Math.min(v[N], 0.04);
-    for (let i = N - 1; i >= 0; i--) v[i] = Math.min(v[i], Math.sqrt(v[i + 1] * v[i + 1] + 2 * ACC * ds));
-    for (let i = 1; i <= N; i++) ts[i] = ts[i - 1] + ds / Math.max(0.03, (v[i] + v[i - 1]) / 2);
+    v[0] = Math.min(cap[0], Math.max(from.v ?? 0, 0.05));
+    for (let i = 1; i <= N; i++) v[i] = Math.min(cap[i], Math.sqrt(v[i - 1] ** 2 + 2 * ACC * ds));
+    v[N] = Math.min(v[N], 0.05);
+    for (let i = N - 1; i >= 0; i--) v[i] = Math.min(v[i], Math.sqrt(v[i + 1] ** 2 + 2 * ACC * ds));
+    for (let i = 1; i <= N; i++) ts[i] = ts[i - 1] + ds / Math.max(0.04, (v[i] + v[i - 1]) / 2);
   }
-  const headingAt = (u) => { const d = curve.getTangentAt(Math.min(0.9999, Math.max(0.0001, u))); return Math.atan2(-d.x, d.y); };
-  const TURN = 1.1;                                              // rad/s, a person's pace
-  const h0 = curve ? headingAt(0) : to.yaw;
-  const hEnd = curve ? headingAt(1) : to.yaw;
-  // turn toward the way out first (stepping off once mostly round); turn in place if not walking
-  // with a run-up, follow the path (turning toward it first); without one (a short reposition, or a
-  // spot with a wall behind it), turn steadily from the old view to the new over the whole move
-  const follow = !!pre || !!to.sit || dist > 1.5;      // a real walk follows the path; a step or two just turns
-  // the turn toward the way out, made while one begins (slowly) to walk
-  const lead = curve && follow ? Math.max(0.9, Math.abs(wrap(h0 - from.yaw)) / TURN + 0.3) : 0;
-  const settle = !curve ? (Math.abs(wrap(to.yaw - from.yaw)) + Math.abs(to.pitch - from.pitch)) / TURN + 0.3
-    : to.sit ? Math.abs(wrap(to.yaw - hEnd)) / TURN + 0.6 : 0;   // a seat: turn round and sit down
-  const walkStart = 0;                                           // set off at once, turning as one goes
-  const turnAll = Math.abs(wrap(to.yaw - from.yaw)) / TURN;
-  const dur = (follow ? walkStart + ts[N] + settle : Math.max(ts[N], turnAll) + 0.2) * 1000;
-  return { from, to, curve, length, ts, walkStart, walkTime: ts[N], lead, settle, dur, eye, hEnd, follow,
-    start: performance.now(), headingAt };
+  const tWalk = curve ? ts[N] : 0;
+
+  // the turn at the end (a seat) and the sitting down
+  let tTurn = 0, tSit = 0;
+  if (to.sit) {
+    const endHeading = curve ? (() => { const d = curve.getTangentAt(0.9999); return yawOf(d.x, d.y); })() : from.yaw;
+    tTurn = 0.6 + Math.abs(wrap(to.yaw - endHeading)) / TURN;
+    tSit = 1.5;
+  } else if (!curve) {
+    tTurn = 0.4 + (Math.abs(wrap(to.yaw - from.yaw)) + Math.abs(to.pitch - from.pitch)) / TURN;
+  }
+  const T = to.sit ? tWalk + tTurn * 0.85 + tSit : Math.max(tWalk, tTurn);
+  return {
+    from, to, curve, length, ts, tWalk, tTurn, tSit, T, eye, start: performance.now(),
+    // the followed state: yaw and pitch with their rates (carried over from any walk interrupted)
+    yaw: from.yaw, yawV: from.yawRate ?? 0, pitch: from.pitch, pitchV: from.pitchRate ?? 0,
+    des: from.yaw, endYaw: undefined, lastT: 0,
+  };
 }
 
-/** Distance along the path at walk time tw (seconds since stepping off). */
-function distanceAt(w, tw) {
-  if (tw <= 0) return 0;
-  if (tw >= w.walkTime) return w.length;
+function distanceAt(w, t) {
+  if (t <= 0) return 0;
+  if (t >= w.tWalk) return w.length;
   let lo = 0, hi = w.ts.length - 1;
-  while (hi - lo > 1) { const m = (lo + hi) >> 1; if (w.ts[m] < tw) lo = m; else hi = m; }
-  return (lo + (tw - w.ts[lo]) / Math.max(1e-6, w.ts[hi] - w.ts[lo])) / (w.ts.length - 1) * w.length;
+  while (hi - lo > 1) { const m = (lo + hi) >> 1; if (w.ts[m] < t) lo = m; else hi = m; }
+  return (lo + (t - w.ts[lo]) / Math.max(1e-6, w.ts[hi] - w.ts[lo])) / (w.ts.length - 1) * w.length;
 }
 
 /**
- * Advance a walk; writes view.pos / yaw / pitch. Returns true while walking. Every quantity is a
- * continuous function of time, so nothing can jump.
+ * Advance a move; writes view.pos / yaw / pitch. Returns true while moving.
  */
 export function stepWalk(w, view, now) {
-  const T = (now - w.start) / 1000;
+  const t = (now - w.start) / 1000;
+  const dt = Math.min(0.5, Math.max(0, t - w.lastT));       // (followed in small steps below)
+  w.lastT = t;
   const { from, to } = w;
-  const WALK_PITCH = -0.05;                                      // nearly level: looking where one goes
-  if (!w.curve) {
-    const e = smooth(0, w.settle, T);
-    view.pos.copy(from.pos);
-    view.yaw = from.yaw + wrap(to.yaw - from.yaw) * e;
-    view.pitch = THREE.MathUtils.lerp(from.pitch, to.pitch, e);
-    return T < w.settle;
-  }
-  const s = distanceAt(w, T - w.walkStart);
-  const u = s / w.length;
-  const p = w.curve.getPointAt(Math.min(1, u));
-  const left = w.length - s;
-  // eye height: from the old station's to the new one's, evenly over the whole way
-  const y = THREE.MathUtils.lerp(from.pos.y, to.pos.y, smooth(0, w.length, s));
-  view.pos.set(p.x, y, -p.y);
+  const at = to.at;
+  const standY = w.eye;
 
-  if (!w.follow) {                                 // a reposition: one smooth turn over the whole move
-    const e = smooth(0, w.dur / 1000, T);
-    view.pos.y = THREE.MathUtils.lerp(from.pos.y, to.pos.y, e);
-    view.yaw = from.yaw + wrap(to.yaw - from.yaw) * e;
-    view.pitch = THREE.MathUtils.lerp(from.pitch, to.pitch, e);
-    const done = T >= w.dur / 1000;
-    if (done) { view.pos.copy(to.pos); view.yaw = to.yaw; view.pitch = to.pitch; }
-    return !done;
+  // ---- where one is
+  let px, py, s = 0;
+  const stand = to.sit && to.stand ? to.stand : [to.pos.x, -to.pos.z];
+  if (w.curve) {
+    s = distanceAt(w, t);
+    const p = w.curve.getPointAt(Math.min(1, s / w.length));
+    px = p.x; py = p.y;
+  } else {
+    const k = smooth(0, Math.max(0.6, to.sit ? w.tTurn : w.T), t);
+    px = THREE.MathUtils.lerp(from.pos.x, stand[0], k);
+    py = THREE.MathUtils.lerp(-from.pos.z, stand[1], k);
   }
-  // heading: the way the path is going, a little ahead, unwrapped against the last frame's so it can
-  // never flip to the other way round (that flip was the "jump")
-  let ahead = w.headingAt(u + 0.35 / w.length);
-  if (w.lastAhead === undefined) ahead = from.yaw + wrap(ahead - from.yaw);
-  else {
-    // a head turns at a human pace however sharply the path bends: at most ~70 degrees a second
-    const dtw = Math.max(0, T - (w.lastT ?? T));
-    const step = wrap(ahead - w.lastAhead), lim = 1.2 * dtw + 1e-4;
-    ahead = w.lastAhead + Math.max(-lim, Math.min(lim, step));
+  const L = w.length;
+  const progress = w.curve ? s / L : smooth(0, Math.max(0.6, w.T), t);
+  // eye height: standing up (if one was sitting) as one sets off; at a standing place, settle to its height
+  let y = THREE.MathUtils.lerp(from.pos.y, standY, smooth(0, 0.9, t));
+  if (!to.sit) y = THREE.MathUtils.lerp(y, to.pos.y, smooth(0.0, 1.0, progress));
+
+  // ---- where one looks: the desired yaw, kept continuous (unwrapped against the last frame's)
+  const toward = (ax, ay) => yawOf(ax - px, ay - py);
+  let des, desPitch;
+  if (w.curve) {
+    const d = w.curve.getTangentAt(Math.min(0.999, Math.max(0.001, (s + 0.45) / L)));
+    const heading = yawOf(d.x, d.y);
+    const look = to.sit ? toward(to.pos.x, -to.pos.z) : toward(at.x, -at.z);   // the thing (or the seat)
+    // kept continuous from frame to frame, so a target straight behind can never flip sides
+    const diff = w.diff === undefined ? wrap(look - heading) : w.diff + wrap(wrap(look - heading) - w.diff);
+    w.diff = diff;
+    // look at it as soon as it is roughly ahead (a glance is easier than a turn of the body)
+    const ahead = (1 - smooth(0.45, 1.0, Math.abs(diff))) * smooth(0, Math.min(1.2, L * 0.3), s);
+    const end = to.sit ? 0 : smooth(Math.max(0, L - 1.3), L, s);
+    des = heading + diff * Math.max(ahead, end);
+    // turn from the old view toward the way out while one starts, slowly, to walk
+    const rel0 = w.rel === undefined ? wrap(des - from.yaw) : w.rel + wrap(des - from.yaw - w.rel);
+    w.rel = rel0;
+    if (w.leadT === undefined) w.leadT = 0.7 + Math.abs(rel0) / 2.2;
+    const lead = smooth(0, w.leadT, t);
+    des = from.yaw + rel0 * lead;
+    desPitch = THREE.MathUtils.lerp(from.pitch, -0.06, lead);
+    if (!to.sit) desPitch = THREE.MathUtils.lerp(desPitch, to.pitch, Math.max(ahead * 0.5, end));
+  } else {
+    des = to.yaw; desPitch = to.pitch;
   }
-  w.lastAhead = ahead; w.lastT = T;
-  // at the start, turn from where one was looking toward the way out
-  const e0 = smooth(0, w.lead, T);
-  let yaw = from.yaw + (ahead - from.yaw) * e0;
-  let pitch = THREE.MathUtils.lerp(from.pitch, WALK_PITCH, e0);
-  // arriving: the run-up is already along the view; ease the last few degrees and the tilt over it
-  const near = smooth(Math.min(1.4, w.length * 0.5), 0, left);
-  if (w.endYaw === undefined && near > 0) w.endYaw = yaw + wrap(to.yaw - yaw);   // fixed once, so it cannot flip
-  if (!to.sit && near > 0) yaw = yaw + (w.endYaw - yaw) * near;
-  pitch = THREE.MathUtils.lerp(pitch, to.pitch, near);
-  // a seat: once there, turn round and sit
-  const tArrive = w.walkStart + w.walkTime;
+  des = w.des + wrap(des - w.des);
+  if (!to.sit && t > w.tWalk && w.curve) des = w.des + wrap(to.yaw - w.des);
+  // a seat: at the spot in front of it, turn round (the shorter way from wherever one is facing)
   if (to.sit) {
-    const e1 = smooth(tArrive - 0.2, tArrive + w.settle, T);
-    if (w.sitYaw === undefined && e1 > 0) w.sitYaw = yaw + wrap(to.yaw - yaw);
-    if (e1 > 0) yaw = yaw + (w.sitYaw - yaw) * e1;
-    pitch = THREE.MathUtils.lerp(pitch, to.pitch, e1);
-    view.pos.y = THREE.MathUtils.lerp(view.pos.y, to.pos.y, e1);
+    const tTurn0 = Math.max(0, w.tWalk - 0.35);
+    const kt = smooth(tTurn0, tTurn0 + w.tTurn, t);
+    if (kt > 0) {
+      if (w.endYaw === undefined) w.endYaw = w.des + wrap(to.yaw - w.des);
+      des = des + (w.endYaw - des) * kt;
+      desPitch = THREE.MathUtils.lerp(desPitch, -0.02, kt);
+    }
+    // then lower oneself into it, stepping back onto the seat, the head dipping a little as one goes
+    const tSit0 = w.tWalk + w.tTurn * 0.85;
+    const sit = smooth(tSit0, tSit0 + w.tSit, t);
+    if (sit > 0) {
+      px = THREE.MathUtils.lerp(stand[0], to.pos.x, sit);
+      py = THREE.MathUtils.lerp(stand[1], -to.pos.z, sit);
+      y = THREE.MathUtils.lerp(standY, to.pos.y, sit);
+      desPitch = THREE.MathUtils.lerp(desPitch, to.pitch, sit) - 0.12 * Math.sin(Math.PI * sit);
+    }
   }
-  view.yaw = yaw;
-  view.pitch = pitch;
-  const done = T >= w.dur / 1000;
-  if (done) { view.pos.copy(to.pos); view.yaw = to.yaw; view.pitch = to.pitch; }
+  w.des = des;
+
+  // ---- follow, smoothly: the aim moves no faster than a head turns, and the eyes follow the aim
+  if (w.aim === undefined) w.aim = from.yaw;
+  for (let left = dt; left > 1e-6; left -= 1 / 120) {       // the same at any frame rate
+    const h = Math.min(1 / 120, left);
+    const lim = MAX_TURN * h;
+    w.aim += Math.max(-lim, Math.min(lim, des - w.aim));
+    [w.yaw, w.yawV] = spring(w.yaw, w.yawV, w.aim, SPRING, h);
+    [w.pitch, w.pitchV] = spring(w.pitch, w.pitchV, desPitch, SPRING, h);
+  }
+  view.pos.set(px, y, -py);
+  view.yaw = w.yaw;
+  view.pitch = w.pitch;
+  const goal = to.sit ? (w.endYaw ?? des) : des;
+  const settled = Math.abs(w.yaw - goal) < 0.003 && Math.abs(w.yawV) < 0.02
+    && Math.abs(w.pitch - to.pitch) < 0.003 && Math.abs(w.pitchV) < 0.02;
+  const done = t >= w.T && (settled || t > w.T + 2.5);
+  if (done) { view.pos.copy(to.pos); view.yaw = w.yaw + wrap(to.yaw - w.yaw); view.pitch = to.pitch; }
   return !done;
+}
+
+// ----------------------------------------------------------------------------- walking freely
+/**
+ * Free movement (the dial, or WASD): velocities eased toward what the controls ask for, held to the
+ * floor and kept out of the furniture and the walls.
+ * floor: [[x0, y0, x1, y1], ...] the walkable floor (Blender plan); obstacles as for route().
+ */
+export function createRoam({ floor, obstacles, eye = 1.62 }) {
+  const st = { fwd: 0, side: 0, turn: 0, eyeV: 0, pitchV: 0 };
+  const onFloor = (x, y) => floor.some((r) => inside([x, y], r));
+  const free = (x, y) => onFloor(x, y) && !obstacles.some((o) => inside([x, y], o.rect, 0.1));
+  return {
+    get moving() { return Math.abs(st.fwd) + Math.abs(st.side) > 0.02 || Math.abs(st.turn) > 0.02; },
+    get speed() { return Math.hypot(st.fwd, st.side); },
+    get turnRate() { return st.turn; },
+    reset(v = 0) { st.fwd = v; st.side = 0; st.turn = 0; st.eyeV = 0; st.pitchV = 0; },
+    /** input: {fwd, side, turn} wanted (m/s, m/s, rad/s); level 0..1: how firmly to level the gaze */
+    step(view, input, dt, level = 0) {
+      const k = 1 - Math.exp(-dt / 0.28);
+      st.fwd += (input.fwd - st.fwd) * k;
+      st.side += (input.side - st.side) * k;
+      st.turn += (input.turn - st.turn) * k;
+      view.yaw += st.turn * dt;
+      const sn = Math.sin(view.yaw), cs = Math.cos(view.yaw);
+      // camera forward on the floor plan is (-sin yaw, cos yaw); its right is (cos yaw, sin yaw)
+      const dx = (-sn * st.fwd + cs * st.side) * dt, dy = (cs * st.fwd + sn * st.side) * dt;
+      const x = view.pos.x, y = -view.pos.z;
+      if (free(x + dx, y + dy) || (!free(x, y) && onFloor(x + dx, y + dy))) { view.pos.x += dx; view.pos.z -= dy; }   // (or getting up off a seat)
+      else if (free(x + dx, y)) view.pos.x += dx;            // slide along whatever is in the way
+      else if (free(x, y + dy)) view.pos.z -= dy;
+      else { st.fwd *= 0.5; st.side *= 0.5; }
+      // stand (one may have been sitting) and, when asked, level the gaze
+      [view.pos.y, st.eyeV] = spring(view.pos.y, st.eyeV, eye, 3.2, dt);
+      if (level > 0) [view.pitch, st.pitchV] = spring(view.pitch, st.pitchV, -0.03, 2.4 * level, dt);
+      else st.pitchV = 0;
+    },
+  };
 }

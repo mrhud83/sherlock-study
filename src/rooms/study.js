@@ -9,49 +9,53 @@
 import * as THREE from 'three/webgpu';
 import { b } from '../engine/coords.js';
 
-// The first four are the plates on the bottom bar; the rest are reached by pressing things.
+// Where one can stand (or sit), what one looks at, and the few words shown at the top.
+// sit: true places are seats: one walks to `stand` at standing height, turns round, and sits.
 const STATIONS = [
-  { slug: 'study', label: 'The Study', plate: true, pos: [3.2, -1.9, 1.95], at: [3.2, 5.2, 1.8], fov: 58,
-    caption: 'The sitting-room, at a quarter past four in the morning. Everything in it is evidence; press whatever interests you.' },
-  { slug: 'chair', label: 'The Chair', plate: true, pos: [2.3, -0.35, 1.45], at: [0.85, 2.05, 0.95], fov: 56,
-    caption: 'The chair. It was, he said, quite a three-pipe problem.' },
-  { slug: 'desk', label: 'The Desk', plate: true, pos: [5.08, 1.45, 1.22], at: [5.5, 1.45, 0.8], fov: 50, desk: true,
-    caption: 'The desk, and a letter left on it without a stamp. Press the letter to read it.' },
-  { slug: 'box', label: 'The Box', plate: true, pos: [3.4, -0.15, 1.55], at: [3.25, 2.6, 0.7], fov: 54,
-    caption: 'The box, which nobody had yet contrived to open. The dial wants six figures, and patience.' },
-
-  { slug: 'mantel', label: 'The Mantel', pos: [3.32, 2.78, 1.72], at: [3.32, 4.78, 1.56], fov: 56,
-    caption: 'The Falls at Reichenbach. Beneath them a skull, resting on The Dynamics of an Asteroid: alas, poor Professor — he knew him, Watson.' },
-  { slug: 'window', label: 'The Window', pos: [6.02, 3.25, 1.5], at: [20.4, 3.0, -1.0], fov: 58,
-    caption: 'Baker Street, at night. The man under the lamp has not once looked up at this window, which is how one knows he is watching it.' },
+  { slug: 'study', label: 'The Study', short: 'The study', pos: [3.2, -1.9, 1.95], at: [3.2, 5.2, 1.8], fov: 58,
+    caption: 'The sitting-room, a quarter past four in the morning. Press whatever interests you.' },
+  { slug: 'chair', label: 'The Chair', short: 'The chair', pos: [0.99, 1.87, 1.22], at: [3.35, 0.02, 0.95], fov: 60, sit: true, stand: [1.5, 1.47],
+    caption: 'His chair. Here, presently, a game of word association: say the first word that comes.' },
+  { slug: 'desk', label: 'The Desk', short: 'The desk', pos: [5.08, 1.45, 1.22], at: [5.5, 1.45, 0.8], fov: 50, desk: true,
+    caption: 'An unstamped letter on the desk. Press it to read.' },
+  { slug: 'box', label: 'The Box', short: 'The box', pos: [3.4, -0.15, 1.55], at: [3.25, 2.6, 0.7], fov: 54,
+    caption: 'The box. Six figures on the dial, and nobody has opened it.' },
+  { slug: 'mantel', label: 'The Mantel', short: 'The mantel', pos: [3.32, 2.78, 1.72], at: [3.32, 4.78, 1.56], fov: 56,
+    caption: 'The Falls at Reichenbach, over the fire. He does not speak of them.' },
+  { slug: 'window', label: 'The Window', short: 'The window', pos: [6.02, 3.25, 1.5], at: [20.4, 3.0, -1.0], fov: 58,
+    caption: 'Baker Street, after four. Across the way, some are still up.' },
   { slug: 'monographs', label: 'The Monographs', pos: [1.52, 3.85, 1.55], at: [1.52, 5.2, 1.42], fov: 46,
-    caption: 'His monograph upon tobacco ashes, a hundred and forty varieties, and the commonplace index, Volume V: Vampires to Vipers.' },
+    caption: 'His monographs: on tobacco ash, and the index, Vampires to Vipers.' },
   { slug: 'reference', label: 'The Reference Shelf', pos: [4.88, 3.85, 1.55], at: [4.88, 5.2, 1.42], fov: 46,
-    caption: 'Bradshaw, for the trains, and The Giant Rat of Sumatra, a story for which the world is not yet prepared.' },
+    caption: 'Bradshaw, for the trains. The Giant Rat of Sumatra, for another day.' },
   { slug: 'door', label: 'The Door', pos: [1.75, 0.3, 1.65], at: [1.55, -2.6, 1.5], fov: 58,
-    caption: 'The door. There are seventeen steps up to it, which most visitors have seen but not observed.' },
+    caption: 'Seventeen steps up to this door. Most visitors never count them.' },
   { slug: 'clock', label: 'The Clock', pos: [2.65, -1.05, 1.75], at: [2.65, -2.6, 1.65], fov: 50,
-    caption: 'The clock stopped at a quarter past four, and nobody has since been permitted to wind it.' },
+    caption: 'Stopped at a quarter past four. Nobody may wind it.' },
   { slug: 'chemistry', label: 'The Chemical Corner', pos: [1.95, -1.5, 1.75], at: [0, -1.5, 1.45], fov: 56,
-    caption: 'The chemical corner: a retort over the spirit lamp, a rack of vials, and the plate he works from — his researches into the coal-tar derivatives.' },
-  { slug: 'moor', label: 'The Moor', pos: [1.95, 0.54, 1.95], at: [0, 0.54, 2.07], fov: 44,
-    caption: 'The moor, with the Grimpen Mire marked plain, and in pencil: the footprints of a gigantic hound.' },
+    caption: 'Retort, spirit lamp and vials: the coal-tar experiment, still running.' },
+  { slug: 'moor', label: 'The Moor', pos: [1.9, 3.72, 1.95], at: [0, 3.72, 2.12], fov: 44,
+    caption: 'Dartmoor, the Mire marked plain. In pencil, a hound’s footprints.' },
   { slug: 'settee', label: 'The Settee', pos: [4.12, -1.3, 1.22], at: [4.1, -2.08, 0.58], fov: 46,
-    caption: 'The violin, left on the settee: a Stradivarius, bought from a broker in the Tottenham Court Road for fifty-five shillings. Press it to play.' },
-  { slug: 'violin', label: 'The Violin', pos: [4.78, -2.12, 1.14], at: [3.0, 4.78, 1.35], fov: 56, sit: true, approach: [4.7, -1.25],
-    caption: 'Seated on the settee, facing the fire, he plays: slow, in a minor key, for nobody in particular.' },
+    caption: 'The violin, left on the settee. Press it to play.' },
+  { slug: 'violin', label: 'The Violin', short: 'The violin', pos: [4.78, -2.12, 1.14], at: [3.0, 4.78, 1.35], fov: 56, sit: true, stand: [4.7, -1.3], autoplay: true,
+    caption: 'On the settee, facing the fire: Bach, in D minor.' },
   { slug: 'backwindow', label: 'The Side Window', pos: [4.62, -1.8, 1.78], at: [3.9, -14.0, -1.4], fov: 60,
-    caption: 'The mews, under the moon. Nobody is about; the cat on the scullery roof has been watching the house for an hour.' },
+    caption: 'The mews by moonlight. A cat on the scullery roof keeps watch.' },
   { slug: 'portraits', label: 'The Portraits', pos: [5.72, -0.55, 2.2], at: [5.72, -2.6, 2.36], fov: 46,
-    caption: 'General Gordon and Henry Ward Beecher, newly framed by the doctor, and regarded by the detective with no interest at all.' },
+    caption: 'Gordon and Beecher: framed by the doctor, ignored by the detective.' },
   { slug: 'sideboard', label: 'The Sideboard', pos: [4.2, -1.4, 1.75], at: [6.4, -1.4, 1.6], fov: 56,
-    caption: 'The gasogene and the tantalus; above them the Gloria Scott, outward bound in 1855 with a secret in her hold.' },
+    caption: 'The gasogene and the tantalus, under the Gloria Scott.' },
   { slug: 'devilsfoot', label: 'The Root', pos: [0.6, 3.7, 2.3], at: [0.6, 5.2, 2.55], fov: 40,
-    caption: 'Radix pedis diaboli: the Devil’s-foot root, pressed and framed. A souvenir of Cornwall, and of very nearly dying there.' },
+    caption: 'The Devil’s-foot root, pressed and framed. A souvenir of Cornwall.' },
   { slug: 'dancing', label: 'The Dancing Men', pos: [5.8, 3.95, 2.05], at: [5.8, 5.2, 2.1], fov: 34,
-    caption: 'A row of little dancing men, pinned up as one pins a butterfly. They are not, whatever the police said, a child’s drawing.' },
+    caption: 'The dancing men. Not, whatever the police say, a child’s drawing.' },
   { slug: 'woman', label: 'The Photograph', pos: [5.08, 1.45, 1.22], at: [5.95, 1.71, 0.88], fov: 40,
-    caption: 'A photograph, propped at the corner of the desk where he can see it. To him she is always the woman.' },
+    caption: 'Her photograph, where he can see it. Always the woman.' },
+  { slug: 'hall', label: 'The Hall', short: 'The hall', pos: [-0.75, 0.55, 1.62], at: [-4.6, 0.5, 1.25], fov: 56,
+    caption: 'The hall, and at the end of it the dining room, candles lit.' },
+  { slug: 'dining', label: 'The Dining Room', pos: [-4.0, 0.55, 1.62], at: [-7.4, 0.55, 0.85], fov: 58,
+    caption: 'Dinner for six, laid and waiting. Nobody has come down.' },
 ];
 
 // Boxes (Blender min/max) that send you to a station when the point you pressed lies inside one.
@@ -73,7 +77,8 @@ const HOTSPOTS = [
   ['door', [0.25, -1.85, 0], [0.6, -1.45, 1.05]],
   ['clock', [2.35, -2.6, 0], [2.95, -2.2, 2.5]],
   ['chemistry', [0, -2.4, 0], [1.25, -0.7, 1.5]], ['chemistry', [0, -2.1, 1.55], [0.05, -0.95, 2.32]],
-  ['moor', [0, 0.03, 1.68], [0.07, 1.05, 2.46]],
+  ['moor', [0, 3.2, 1.72], [0.07, 4.25, 2.52]],
+  ['hall', [-4.62, -0.5, 0], [0.06, 1.6, 3.7]], ['dining', [-9.6, -2.4, 0], [-4.58, 3.5, 4.6], true],
   ['violin', [3.62, -2.4, 0.5], [4.55, -1.8, 0.72]],
   ['settee', [3.3, -2.6, 0], [5.3, -1.7, 1.3]], ['backwindow', [3.65, -2.8, 0.75], [4.95, -2.45, 4.95], true],
   ['backwindow', [3.1, -2.6, 1.3], [5.45, -2.38, 5.3]],
@@ -86,31 +91,54 @@ const HOTSPOTS = [
   return { slug, box, pass, volume: size.x * size.y * size.z };
 });
 
-// Floor-plan obstacles one walks around (Blender x/y, already inflated), and the height to glance at.
+// Floor-plan obstacles one walks round (Blender x/y, already inflated), and the floor one can walk on.
 const OBSTACLES = [
-  { rect: [2.15, 0.98, 4.25, 2.32], height: 0.62 },   // the centre table, with the box on it
-  { rect: [0.3, 1.25, 1.65, 2.6], height: 0.9 },      // the wingback
-  { rect: [3.3, -2.6, 5.3, -1.65], height: 0.55 },    // the settee
-  { rect: [0.0, -2.4, 0.95, -0.7], height: 0.85 },    // the chemistry table
+  { rect: [2.15, 0.98, 4.25, 2.32] },    // the centre table, with the box on it
+  { rect: [0.3, 1.25, 1.65, 2.6] },      // the wingback
+  { rect: [3.3, -2.6, 5.3, -1.65] },     // the settee
+  { rect: [0.0, -2.4, 0.95, -0.7] },     // the chemistry table
+  { rect: [-0.3, -2.7, 0.3, 0.12] },     // the west wall, either side of the hall door
+  { rect: [-0.3, 0.88, 0.3, 5.3] },
+  { rect: [-2.62, 1.02, -1.38, 1.5] },   // the hall table
+  { rect: [-4.2, 0.95, -3.6, 1.5] },     // the hat-stand
 ];
+const FLOOR = [[0.3, -2.3, 6.1, 4.85], [-0.4, 0.12, 0.4, 0.88], [-4.35, -0.2, -0.25, 1.3]];
 
-// Outside: Baker Street (east, x > 6.4) and the mews (south, y < -2.6). FX is the far building line.
-const FX = 20.4, S = -2.6;
+// Outside: the lit windows across Baker Street, and a cat on a scullery roof in the mews.
+// The people in the windows act little scenes on a loop (src/engine/figures.js).
 const FIGURES = [
-  { name: 'Person_Watcher', idle: { sway: 0.02, fps: 3, look: 0.12 } },
   { name: 'Cat_Wall', idle: { sway: 0.0, fps: 2, look: 0.5 } },
+  // a couple, talking: he holds forth, she listens and then answers him
+  { name: 'Sil_Husband', arm: 'Sil_Husband_Arm', act: { facing: -1, cycle: 11, keys: [
+    [0, { arm: 1.0, lean: 0.03 }], [0.9, { arm: 0.55 }], [1.7, { arm: 1.25, lean: 0.05 }], [2.8, { arm: 0.15, lean: 0.0 }],
+    [5.2, { arm: 0.1, lean: 0.06 }], [5.8, { lean: 0.0 }], [6.4, { lean: 0.06 }], [7.0, { lean: 0.0 }], [9.6, { arm: 0.2 }], [11, { arm: 1.0, lean: 0.03 }] ] } },
+  { name: 'Sil_Wife', arm: 'Sil_Wife_Arm', act: { facing: 1, cycle: 11, keys: [
+    [0, { arm: 0.05, lean: 0 }], [2.4, { lean: 0.05 }], [3.0, { lean: 0 }], [4.6, { arm: 0.9, lean: 0.04 }], [5.4, { arm: 0.45 }],
+    [6.2, { arm: 1.05 }], [7.4, { arm: 0.6, lean: 0.02 }], [8.6, { arm: 0.05, lean: 0 }], [11, { arm: 0.05 }] ] } },
+  // a woman pouring out for an old man, who drinks
+  { name: 'Sil_Pourer', arm: 'Sil_Pourer_Arm', act: { facing: -1, cycle: 9, keys: [
+    [0, { arm: 0.25, lean: 0 }], [1.4, { arm: 1.2, lean: 0.14 }], [3.4, { arm: 1.25, lean: 0.15 }], [4.6, { arm: 0.25, lean: 0 }], [9, { arm: 0.25, lean: 0 }] ] } },
+  { name: 'Sil_OldMan', arm: 'Sil_OldMan_Arm', act: { facing: 1, cycle: 9, keys: [
+    [0, { arm: 0.6, lean: 0 }], [4.8, { arm: 0.6 }], [5.8, { arm: 2.1, lean: -0.05 }], [7.0, { arm: 2.1, lean: -0.05 }], [8.0, { arm: 0.6, lean: 0 }], [9, { arm: 0.6 }] ] } },
+  // upstairs, a man pacing with his hands behind him, stopping, turning, pacing back
+  { name: 'Sil_Pacer', arm: 'Sil_Pacer_Arm', act: { facing: 1, cycle: 10, keys: [
+    [0, { a: -0.2, flip: 1, arm: -0.35 }], [3.2, { a: 0.2 }], [4.4, { a: 0.2, flip: -1 }], [5, { a: 0.2 }], [8.2, { a: -0.2 }], [9.4, { a: -0.2, flip: 1 }], [10, { a: -0.2 }] ] } },
 ];
 
 export default {
   name: 'The Detective’s Study',
   glb: 'study.glb',
   stations: STATIONS,
-  plates: ['study', 'chair', 'desk', 'box'],
+  start: 'violin',                         // one begins seated on the settee, the violin playing
+  // the quick places, slid out beside the dial (left half, then right half)
+  anchors: ['chair', 'mantel', 'hall', 'violin', 'window', 'desk', 'box', 'study'],
   hotspots: HOTSPOTS,
   obstacles: OBSTACLES,
   figures: FIGURES,
-  bounds: [0.3, -2.3, 6.1, 4.85],          // the floor one can walk on (Blender x0, y0, x1, y1)
-  movables: ['Violin'],
+  floor: FLOOR,
+  movables: ['Violin', 'BoxLamp'],
+  // a candle by the box, lit when one comes to look at the box (its light drawn live)
+  lamps: [{ station: 'box', flame: 'BoxLamp_Flame', power: 0.5 }],
   performance: { hotspot: 'violin', station: 'violin', instrument: 'Violin', bow: 'Violin_Bow', audio: 'audio/violin.mp3' },
   eye: 1.62,
   // a slow, small glance left and right on first arrival

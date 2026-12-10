@@ -922,7 +922,7 @@ def window(F, name, a0, a1, z0, z1, c, lit=False, sill=True, head=True, panes=2)
         F.box(f"{name}_Head", a0 - 0.12, a1 + 0.12, -0.12, 0, z1, z1 + 0.22, M["stucco"], c)
 
 
-def terrace(prefix, F, a_from, n, width, z0, c, rng, lit=0.25, front=True, passage=None, skip=()):
+def terrace(prefix, F, a_from, n, width, z0, c, rng, lit=0.25, front=True, passage=None, skip=(), force_lit=()):
     """A row of tall London houses along a facade line, a_from onward, `n` houses `width` wide.
     front=True: stucco ground floor, balconies, doors with fanlights, area railings.
     front=False: the backs: plain brick, small windows, drainpipes and lean-to sculleries.
@@ -969,7 +969,8 @@ def terrace(prefix, F, a_from, n, width, z0, c, rng, lit=0.25, front=True, passa
             for ci, ac in enumerate(cols):
                 if not front and ci == 1 and fi == 0:
                     continue                      # the stair window sits between floors on the backs
-                window(F, f"{nm}_W{fi}{ci}", ac - wdt / 2, ac + wdt / 2, wz, wz + hgt, c, lit=rng.random() < lit)
+                window(F, f"{nm}_W{fi}{ci}", ac - wdt / 2, ac + wdt / 2, wz, wz + hgt, c,
+                       lit=(rng.random() < lit) or f"{nm}_W{fi}{ci}" in force_lit)
         if front:
             F.box(f"{nm}_Balcony", a0 + 0.4, a1 - 0.4, -0.7, 0, z0 + 4.25, z0 + 4.4, M["stucco"], c)
             F.box(f"{nm}_BalconyRail", a0 + 0.4, a1 - 0.4, -0.7, -0.65, z0 + 5.25, z0 + 5.3, M["coat"], c)
@@ -988,3 +989,75 @@ def terrace(prefix, F, a_from, n, width, z0, c, rng, lit=0.25, front=True, passa
             F.box(f"{nm}_SculleryRoof", a0 + 0.5, a0 + 2.7, -1.95, 0, z0 + 2.4, z0 + 2.55, M["slate"], c)
             F.box(f"{nm}_BackDoor", a1 - 1.6, a1 - 0.8, -0.02, 0.01, z0, z0 + 2.1, M["pane"], c)
     return out
+
+
+# ================================================================= people seen in lit windows
+# Profiles (a forward, z up, feet at 0), facing +a. Only what shows inside the window is kept.
+_PROFILES = {
+    "man": [(0.16, 0), (0.16, 0.04), (0.06, 0.06), (0.07, 0.5), (0.15, 0.85), (0.12, 1.05), (0.15, 1.28), (0.12, 1.42),
+            (0.06, 1.48), (0.085, 1.53), (0.095, 1.565), (0.125, 1.6), (0.1, 1.63), (0.105, 1.66), (0.09, 1.72),
+            (0.02, 1.765), (-0.06, 1.75), (-0.095, 1.68), (-0.075, 1.58), (-0.07, 1.5), (-0.14, 1.42), (-0.15, 1.2),
+            (-0.18, 0.85), (-0.07, 0.6), (-0.09, 0.06), (-0.11, 0)],
+    "old": [(0.2, 0), (0.2, 0.04), (0.1, 0.06), (0.12, 0.44), (0.34, 0.5), (0.32, 0.6), (0.12, 0.62), (0.13, 0.85),
+            (0.16, 1.0), (0.13, 1.08), (0.07, 1.12), (0.1, 1.15), (0.13, 1.2), (0.105, 1.23), (0.11, 1.27), (0.08, 1.33),
+            (0.0, 1.36), (-0.08, 1.31), (-0.09, 1.22), (-0.08, 1.12), (-0.16, 1.02), (-0.15, 0.62), (-0.02, 0.48),
+            (-0.04, 0.06), (-0.05, 0)],
+    "woman": [(0.24, 0), (0.17, 0.55), (0.1, 0.95), (0.07, 1.05), (0.13, 1.24), (0.09, 1.36), (0.05, 1.45),
+              (0.075, 1.5), (0.08, 1.525), (0.105, 1.56), (0.085, 1.59), (0.085, 1.63), (0.06, 1.67), (0.0, 1.7),
+              (-0.08, 1.68), (-0.13, 1.63), (-0.12, 1.56), (-0.07, 1.54), (-0.05, 1.47), (-0.1, 1.3), (-0.08, 1.05),
+              (-0.24, 0.95), (-0.22, 0.7), (-0.3, 0)],
+}
+_SHOULDER = {"man": (0.0, 1.4), "old": (0.0, 1.03), "woman": (0.0, 1.38)}
+_ARM = [(-0.04, 0.02), (0.04, 0.02), (0.045, -0.3), (0.04, -0.52), (0.05, -0.58), (0.01, -0.64), (-0.035, -0.6), (-0.045, -0.3)]
+_HAT = [(-0.12, 1.715), (0.15, 1.715), (0.15, 1.73), (0.085, 1.735), (0.09, 1.93), (-0.07, 1.93), (-0.065, 1.735), (-0.12, 1.73)]
+
+
+def _clip(poly, x0, x1, y0, y1):
+    """Sutherland-Hodgman: clip a polygon to an axis-aligned rectangle."""
+    def cut(pts, inside, inter):
+        out = []
+        for i, p in enumerate(pts):
+            q = pts[i - 1]
+            if inside(p):
+                if not inside(q): out.append(inter(q, p))
+                out.append(p)
+            elif inside(q):
+                out.append(inter(q, p))
+        return out
+    def ix(x): return lambda p, q: (x, p[1] + (q[1] - p[1]) * (x - p[0]) / (q[0] - p[0]))
+    def iy(y): return lambda p, q: (p[0] + (q[0] - p[0]) * (y - p[1]) / (q[1] - p[1]), y)
+    for inside, inter in ((lambda p: p[0] >= x0, ix(x0)), (lambda p: p[0] <= x1, ix(x1)),
+                          (lambda p: p[1] >= y0, iy(y0)), (lambda p: p[1] <= y1, iy(y1))):
+        poly = cut(poly, inside, inter)
+        if not poly: break
+    return poly
+
+
+def window_figure(name, kind, F, a, z_floor, facing, rect, c, hat=None):
+    """A person standing (or sitting, "old") in a lit window of facade F, drawn flat against the
+    glass: a body (origin at the feet) and a separate arm (origin at the shoulder, parented to the
+    body) for the viewer to move. facing = +1 toward +a, -1 toward -a. rect = the glass (a0, a1, z0, z1)."""
+    d = -0.045                                       # just in front of the glass, behind the glazing bars
+    a0, a1, z0, z1 = rect
+    hat = kind == "man" if hat is None else hat
+    def prism_at(nm, pts, origin_a, origin_z):
+        poly = [(origin_a + facing * u, origin_z + v) for u, v in pts]
+        if facing < 0: poly.reverse()
+        return poly
+    body = prism_at(name, _PROFILES[kind], a, z_floor)
+    shapes = [_clip(body, a0, a1, z0, z1)]
+    if hat:
+        shapes.append(_clip(prism_at(name, _HAT, a, z_floor), a0, a1, z0, z1))
+    parts = []
+    for k, poly in enumerate(s for s in shapes if len(s) >= 3):
+        rel = [(u - a, v - z_floor) for u, v in poly]
+        o = prism(f"{name}_P{k}", rel, -0.002, 0.002, M["coat"], C["People"]) if F.faces == "W" else None
+        parts.append(o)
+    o = join(name, parts, (0, 0, 0)) if len(parts) > 1 else parts[0]
+    o.name = o.data.name = name
+    o.location = F.p(a, d, z_floor)
+    sa, sz = _SHOULDER[kind]
+    arm = prism(f"{name}_Arm", [(facing * u, v) for u, v in (_ARM if facing > 0 else list(reversed(_ARM)))], -0.0025, 0.0025, M["coat"], C["People"])
+    arm.location = F.p(a + facing * sa, d - 0.006, z_floor + sz)
+    o["person"] = kind
+    return o, arm

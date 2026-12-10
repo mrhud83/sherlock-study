@@ -44,6 +44,8 @@ export const inkParams = {
   strokePx: uniform(3.0),        // target spacing between pen strokes, in render pixels
   fogNear: uniform(3.0), fogFar: uniform(70.0), fogMax: uniform(0.78), fogMin: uniform(0.12),
   view: uniform(0),              // debug: 0 final, 1 value, 2 hatch, 3 patterns, 4 floor
+  // one small light drawn live (not baked): a candle lit when one comes to look at something
+  lampPos: uniform(new THREE.Vector3(0, -100, 0)), lampPower: uniform(0),
 };
 
 // ----------------------------------------------------------------------------- pen strokes
@@ -131,9 +133,14 @@ export function createInkMaterial({ lightmap, lightScale = 1, patterns, decals, 
   m.colorNode = Fn(() => {
     // ---- light and tone
     const light = lightmap ? texture(lightmap, uv(1)).x.mul(lightScale) : float(lightScale);
+    // the live candle: falls off with distance, wraps a little round the form, indoors only
+    const toLamp = inkParams.lampPos.sub(positionWorld);
+    const lampD2 = dot(toLamp, toLamp);
+    const lampLam = dot(normalWorld, normalize(toLamp)).mul(0.8).add(0.2).max(0);
+    const lampAdd = inkParams.lampPower.mul(lampLam).div(lampD2.mul(4.0).add(0.06)).mul(ink.w);
     const outdoor = ink.w.oneMinus();
     const exposure = inkParams.exposure.mul(mix(float(1), inkParams.outdoorExposure, outdoor));
-    const shade = clamp(light.mul(exposure), 0, 1).pow(mix(inkParams.gamma, inkParams.outdoorGamma, outdoor));
+    const shade = clamp(light.add(lampAdd).mul(exposure), 0, 1).pow(mix(inkParams.gamma, inkParams.outdoorGamma, outdoor));
     // indoors, the light of lamps and fire at table height fades toward the high ceiling: the upper
     // walls and ceiling sink into hatching (positionWorld.y is height in metres)
     const falloff = mix(float(1), float(1).sub(smoothstep(2.2, 7.0, positionWorld.y).mul(0.45)), ink.w);

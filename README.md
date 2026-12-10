@@ -44,16 +44,19 @@ unbaked, with their origin at their feet, so the viewer can move them. `Occluder
 in the bake and are not exported.
 
 **`src/rooms/<room>.js`** describes the room to the engine in `src/engine/`:
-- `stations` (where to stand, what to look at, the caption) and `plates` (the bottom bar).
-- `hotspots` (boxes you press) and `obstacles` (furniture one walks round, with the height to glance down at).
-- `figures` (who walks where, who waits and fidgets).
+- `stations` (where to stand or sit, what to look at, the caption), `anchors` (the quick places beside the
+  dial) and `start` (where one begins).
+- `hotspots` (boxes you press), `obstacles` (furniture and wall ends one walks round) and `floor` (the
+  rectangles one may walk on, rooms and doorways).
+- `figures` (who walks where, who waits and fidgets, who acts a little scene in a lit window).
+- `lamps` (a candle lit when one arrives somewhere; its light is drawn live, not baked).
 - `portal` (a sheet of paper that is a web page), `intro` (the first glance round) and `ink` (exposure, the
   night outside, fog).
 
 The engine modules:
-- `app.js`: loading, pressing, looking, the loop.
-- `walk.js`: eye-height walking round obstacles, the head turned the way one goes and glancing down at what
-  one steps round.
+- `app.js`: loading, pressing, looking (with momentum), lamps, the loop.
+- `walk.js`: walking to a place by the shortest way, facing it before arriving, sitting down; and free walking.
+- `controls.js`: the dial (touch screens), W A S D (desktops), and the quick places that slide out beside it.
 - `figures.js`: stop-motion people, moving a few held frames a second.
 - `portal.js`: the page on the paper and the zoom into it.
 - `ink.js`: the pen-and-ink shader and the outline pass.
@@ -72,11 +75,11 @@ fanlight, coat-stand and stick-stand), a long-case clock stopped at a quarter pa
 over the chimney-pots, a settee with the violin, and two silhouettes.
 
 Everything on the walls means something:
-- **Over the mantel:** the Falls at Reichenbach, with two figures grappling on the ledge. Below it, the skull rests on
+- **Over the mantel:** the Falls at Reichenbach, with two figures grappling on the ledge. Below it lies
   *The Dynamics of an Asteroid*. Unanswered letters are pinned to the mantel by a jack-knife, beside a Persian
   slipper of shag.
 - **Elsewhere on the walls:** the Devil's-foot root (*Radix pedis diaboli*), the dancing men, a map of Dartmoor
-  with the Grimpen Mire, a V.R. in bullet-pocks over the acid-scarred chemistry table, and the *Gloria Scott*
+  with the Grimpen Mire (over the cabinet), a plate on coal-tar over the chemistry table, and the *Gloria Scott*
   over the gasogene.
 - **On the shelves:** legible spines of the monographs (tobacco ashes, footprints, tattoos, ears, Lassus, bees),
   the commonplace index, Bradshaw, Whitaker, the Britannica *Abbots – Attica*, and *The Giant Rat of Sumatra*.
@@ -87,8 +90,12 @@ south-west.
 **Outside the east window** is Baker Street at night, one flight below the floor.
 - Across the road is a terrace of tall brick houses with a few windows still lit, a tobacconist's, lodgings to
   let, and a covered passage with a lamp burning at its far end.
-- A man waits under the gas lamp with his umbrella up; a gentleman and a lady walk the far pavement; someone
-  lingers in the passage. A hansom waits with its cabman.
+- In three of the lit windows people are seen only as their shapes against the light, acting on a loop a few
+  held frames a second: a couple talking, a woman pouring out for an old man, a man pacing upstairs.
+- The lit windows show their light without throwing a glow on the brick round them.
+
+**Through the doorway left of the chair** a long papered hall, with a hall table, a glass and a hat-stand,
+leads to the dining room, where a table is laid for six under a lit candelabrum.
 
 **Out of the side window** a yard wall and a cobbled mews lead to the backs of the next street. There are
 sculleries, drainpipes and a lit stair window, a constable on his beat, a cat on a scullery roof, and the moon
@@ -140,31 +147,35 @@ Each material carries `ink_albedo` (paper 1 … ink 0) and `ink_pattern`, a patt
 - **Outline pass:** a `RenderPipeline` pass with MRT (colour, normals, ink ids). It draws lines
   where 1/z has curvature (depth edges and creases), where normals turn, or where tone or pattern
   changes. A paper-grain layer goes on last.
-- **Stations (`src/rooms/study.js`):** nineteen viewpoints, composed for portrait 9:16. The four plates are on
-  the bottom bar; you reach the rest by pressing things. A press is raycast against the scene. The smallest
+- **The page:** the drawing fills the window. What you are looking at is named on a small slip at the top.
+- **Stations (`src/rooms/study.js`):** twenty-two viewpoints, composed for portrait 9:16. You reach them by
+  pressing things, or by the quick places beside the dial. A press is raycast against the scene. The smallest
   hotspot box that contains the hit point wins, and window openings also catch presses that pass through them.
-- **Moving between stations:** you walk there. The route is found on a visibility graph round the centre
-  table, the wingback, the settee and the chemistry table.
-  - The walk is at eye height, with an easy start and stop and a faint step.
-  - The head turns the way you're going, glances down at whatever you're stepping round, and only at the end
-    turns to the thing you came to see.
-  - Each station has its own caption.
-- **Looking around:** drag to look all the way round, pinch or scroll to zoom. On first load the camera looks a
-  little to the left, then a little to the right, and settles. The camera holds still when idle, so the strokes
-  do too.
+- **Moving between stations:** you walk there by the shortest way, stepping round only what is in the way
+  (furniture, the walls either side of a doorway), on rounded corners, at eye height.
+  - You turn toward the way out as you begin, slowly, to walk, and look where you are going. As soon as the
+    thing you came to see is roughly ahead, you look at it, so you arrive already facing it.
+  - If it lies off to the side of the way you came, you turn toward it over the last metre or so, the shorter
+    way round, as you slow down.
+  - Seats (the chair, the settee): you walk to the spot in front at standing height, turn round the shorter
+    way, then lower yourself into the seat, the head dipping a little as you sit.
+  - Angles follow a critically damped spring behind an aim that never turns faster than about 95°/s, stepped
+    finely so it behaves the same at any frame rate. A new press mid-walk carries on at the same speed and turn.
+- **Walking freely:** on a touch screen, a small dial at the bottom: press and slide the way you want to go.
+  Up is forward, down is back, and either side walks that way and turns you toward it. Backing away levels
+  your gaze. A second finger can look about at the same time. On a desktop, W A S D walk, the arrow keys or Q
+  and E turn, and the mouse looks. While you walk, the quick places slide out beside the dial and slide back a
+  few seconds after you stop.
+- **Looking around:** drag to look all the way round; let go mid-drag and the view carries on a little and
+  slows. Pinch or scroll to zoom. The camera holds still when idle, so the strokes do too.
 - **People:** they move a frame at a time, like stop motion. Walkers pace to and fro and pause to look about;
-  waiters shift their weight and turn their heads.
-- **Walking, precisely:** routes are straight runs joined by rounded corners. Speed is tabulated against
-  distance: a gentle start and stop, and slower round corners, so the body never turns faster than about 45°/s.
-  - The head aims at a point a little way ahead on the path, and only looks down, never aside, at furniture.
-  - Turns before setting off and on arrival go at about 75°/s, with only a quarter-second overlap with
-    stepping, so you always move the way you face.
-- **Arriving:** every route ends with a short straight run along the direction you'll be looking, so you arrive
-  already facing the thing and never turn just before landing. Where a wall leaves no room for a run-up
-  (the overview), the move is one steady turn from start to finish. Seats (the violin on the settee) end with a
-  turn to sit down.
-- **The violin** (`src/engine/performance.js`): press it and you sit on the settee facing the fire; the violin
-  and bow leave the cushion and it plays. It plays `public/audio/violin.mp3` if present; otherwise a synthesised
+  waiters shift their weight and turn their heads; the people in the windows act their scenes from keyframes
+  (an arm, a lean, a step along, which way they face).
+- **The box:** when you come to look at it, a candle beside it is lit (a match, a sputter, then a steady
+  flame) and lights the box; it goes out when you leave.
+- **The chair:** you sit in it, looking out into the room. It is where the word-association game will be.
+- **The violin** (`src/engine/performance.js`): you begin seated on the settee facing the fire, the violin
+  playing (from your first touch or key, as browsers require). Press it later and you sit there again. It plays `public/audio/violin.mp3` if present; otherwise a synthesised
   stand-in (`music.js`). Going anywhere else lays it back.
 - **Flames** (the fire, the candle, the lamps, the gas jets): each carries its own base and height in its UVs, so
   the same stop-motion animation works at any size.
@@ -181,7 +192,7 @@ Each material carries `ink_albedo` (paper 1 … ink 0) and `ink_pattern`, a patt
   with a pale glow round the moon (`moonDir`).
 - **Lines:** outlines are a little under a CSS pixel wide. Hatching that would crowd closer than about two and a
   half pixels on screen (a road seen edge-on, say) is drawn as its average tone, so there is no moiré.
-- **Keys and links:** keys 1-4 and the arrow keys switch plates. Every station deep-links by slug (`#mantel`,
+- **Keys and links:** the number keys go to the quick places. Every station deep-links by slug (`#mantel`,
   `#window`, `#monographs`…). `?webgl` forces the WebGL2 backend.
 - Debug: `__study.ink.debug.value` (1 colour, 2 edges, 3 normals, 4 ids) and
   `__study.inkParams.view.value` (1 tone, 2 hatch, 3 patterns, 4 floorboards).
