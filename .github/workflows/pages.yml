@@ -25,6 +25,14 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run build
+      # the sketchbook version, served alongside at /sketchbook/
+      - uses: actions/checkout@v4
+        with:
+          ref: sketchbook
+          path: sketchbook-src
+      - run: npm ci && npm run build
+        working-directory: sketchbook-src
+      - run: cp -R sketchbook-src/dist dist/sketchbook
       - uses: actions/upload-pages-artifact@v3
         with:
           path: dist

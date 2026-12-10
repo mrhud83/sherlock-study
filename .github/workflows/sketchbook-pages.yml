@@ -1,0 +1,17 @@
+name: Redeploy Pages for the sketchbook
+
+# Only main may deploy to GitHub Pages; main's workflow builds this branch into /sketchbook/.
+on:
+  push:
+    branches: [sketchbook]
+
+permissions:
+  actions: write
+
+jobs:
+  dispatch:
+    runs-on: ubuntu-latest
+    steps:
+      - run: gh workflow run pages.yml --ref main --repo "$GITHUB_REPOSITORY"
+        env:
+          GH_TOKEN: ${{ github.token }}
