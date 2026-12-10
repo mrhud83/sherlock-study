@@ -356,7 +356,8 @@ for name, o in joined.items():
         if slot.material:
             ensure_bake_node(slot.material, img)
     select_only([o])
-    scene.cycles.samples = SAMPLES * (3 if name == "Street" and not QUICK else 1)   # night street: clean shadows
+    # night street: clean shadows; fireplace and bookcases: smooth firelight on the pale marble
+    scene.cycles.samples = SAMPLES * ((3 if name == "Street" else 4 if name == "FireplaceBuiltins" else 1) if not QUICK else 1)
     log(f"baking {name} {res}x{res} @ {scene.cycles.samples} spp")
     bpy.ops.object.bake(type="DIFFUSE", pass_filter={"DIRECT", "INDIRECT"},
                         margin=MARGIN_PX // RES_DIV + 2, margin_type="EXTEND",

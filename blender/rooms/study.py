@@ -414,9 +414,9 @@ for sx in (-1, 1):
                              (0.36 * sx, 0.4, 1.63), M["ebony"], ch, 10))
 chair = empty("ThinkingChair", (CHX, CHY, 0), ch)
 for p in chair_parts: p.parent = chair
-chair.rotation_euler = (0, 0, math.radians(115))    # turned to the fire
+chair.rotation_euler = (0, 0, math.radians(55))     # by the fire, turned to the room
 # spindly tripod side table
-st = empty("SideTable", (1.75, 3.2, 0), ch)       # at his right hand
+st = empty("SideTable", (1.11, 2.74, 0), ch)       # at his right hand
 for p in [cyl("SideTable_Top", (0, 0, 0.66), 0.17, 0.02, M["walnut"], ch, 24),
           lathe("SideTable_Column", [(0, 0.16), (0.02, 0.16), (0.03, 0.24), (0.012, 0.3), (0.012, 0.6), (0.022, 0.64), (0, 0.66)], (0, 0, 0), M["walnut"], ch, 12)]:
     p.parent = st
@@ -426,12 +426,22 @@ for k in range(3):
         0.012, M["walnut"], ch, 0.007).parent = st
 
 # a small reading lamp on it, which lights the near bookcase from the side
-table_lamp("TableLamp_Chair", (1.75, 3.2, 0.68), ch, 28, scale=0.75)
+table_lamp("TableLamp_Chair", (1.11, 2.74, 0.68), ch, 28, scale=0.75)
 
 floor_lamp("FloorLamp_Bookcase", (5.85, 4.3, 0), fu, 95)
 # left cabinet with a table lamp, by the hall door
 box("Cabinet_W", (0.0, 1.45, 0), (0.5, 2.45, 1.05), M["walnut"], fu, 0.01)
 box("Cabinet_W_Top", (-0.0, 1.42, 1.05), (0.53, 2.48, 1.09), M["walnut"], fu, 0.01)
+# a chest of four drawers, graduated, with turned brass knobs, a cock-bead round each, and a plinth
+for k, (z0_, z1_) in enumerate([(0.12, 0.36), (0.39, 0.6), (0.63, 0.82), (0.85, 1.01)]):
+    box(f"Cabinet_W_Drawer_{k}", (0.5, 1.5, z0_), (0.52, 2.4, z1_), M["walnut"], fu, 0.004)
+    box(f"Cabinet_W_Bead_{k}", (0.52, 1.52, z0_ + 0.02), (0.523, 2.38, z1_ - 0.02), M["ebony"], fu)
+    box(f"Cabinet_W_BeadIn_{k}", (0.52, 1.535, z0_ + 0.035), (0.526, 2.365, z1_ - 0.035), M["walnut"], fu)
+    for y_ in (1.72, 2.18):
+        sphere(f"Cabinet_W_Knob_{k}_{y_}", (0.545, y_, (z0_ + z1_) / 2), 0.018, M["brass"], fu)
+        rod(f"Cabinet_W_KnobStem_{k}_{y_}", (0.52, y_, (z0_ + z1_) / 2), (0.535, y_, (z0_ + z1_) / 2), 0.008, M["brass"], fu)
+    sphere(f"Cabinet_W_Keyhole_{k}", (0.528, 1.95, (z0_ + z1_) / 2 + 0.02), 0.007, M["soot"], fu)
+box("Cabinet_W_Plinth", (0.0, 1.43, 0), (0.54, 2.47, 0.1), M["walnut"], fu, 0.006)
 table_lamp("TableLamp_Cabinet", (0.26, 1.95, 1.09), fu, 45)
 
 # Patterned side chair (balloon back) beside the right bookcase
@@ -729,12 +739,12 @@ for i, x in enumerate((-2.5, -1.5)):
         turned_leg(f"Hall_TableLeg_{i}{j}", (x, y, 0), 0.78, M["walnut"], hl)
 hurricane_candle("Hall_Candle", (-1.75, HW1 - 0.18, 0.82), hl, 14)
 lathe("Hall_Salver", [(0, 0), (0.12, 0), (0.13, 0.012), (0, 0.012)], (-2.2, HW1 - 0.2, 0.82), M["brass"], hl, 20)
-# over it, a great dark painting of a ship lost in a storm, in a deep frame
+# over it, Vernet's Shipwreck in Stormy Seas (his grandmother was the sister of Vernet, the French artist), in a deep frame
 PX0, PX1, PZ0 = -2.66, -1.36, 1.2
-PZ1 = PZ0 + (PX1 - PX0) / ATLAS["matilda"]["aspect"]
-box("Hall_Painting_Frame", (PX0 - 0.09, HW1 - 0.06, PZ0 - 0.09), (PX1 + 0.09, HW1, PZ1 + 0.09), M["ebony"], hl, 0.01, 2)
-box("Hall_Painting_Slip", (PX0 - 0.025, HW1 - 0.066, PZ0 - 0.025), (PX1 + 0.025, HW1 - 0.06, PZ1 + 0.025), M["brass"], hl)
-art("Hall_Painting", "matilda", (PX0, HW1 - 0.072, PZ0), (PX1, HW1 - 0.064, PZ1), hl, FACE_S)
+PZ1 = PZ0 + (PX1 - PX0) / ATLAS["vernet"]["aspect"]
+box("Hall_Painting_Frame", (PX0 - 0.1, HW1 - 0.06, PZ0 - 0.1), (PX1 + 0.1, HW1, PZ1 + 0.1), M["brass"], hl, 0.012, 3)      # a gilt frame
+box("Hall_Painting_Slip", (PX0 - 0.025, HW1 - 0.066, PZ0 - 0.025), (PX1 + 0.025, HW1 - 0.06, PZ1 + 0.025), M["ebony"], hl)
+art("Hall_Painting", "vernet", (PX0, HW1 - 0.072, PZ0), (PX1, HW1 - 0.064, PZ1), hl, FACE_S)
 rod("Hall_Painting_Cord", (PX0 + 0.2, HW1 - 0.02, PZ1 + 0.09), ((PX0 + PX1) / 2, HW1 - 0.01, HH - 0.42), 0.004, M["brass"], hl)
 rod("Hall_Painting_Cord2", (PX1 - 0.2, HW1 - 0.02, PZ1 + 0.09), ((PX0 + PX1) / 2, HW1 - 0.01, HH - 0.42), 0.004, M["brass"], hl)
 box("Hall_PictureRail_N", (HX0, HW1 - 0.03, HH - 0.45), (-0.17, HW1, HH - 0.4), M["walnut"], hl)

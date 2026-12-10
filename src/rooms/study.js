@@ -14,8 +14,8 @@ import { b } from '../engine/coords.js';
 const STATIONS = [
   { slug: 'study', label: 'The Study', pos: [3.2, -1.9, 1.95], at: [3.2, 5.2, 1.8], fov: 58,
     caption: 'The sitting-room, a quarter past four in the morning. Press whatever interests you.' },
-  { slug: 'chair', label: 'The Chair', short: 'Chair', pos: [1.05, 3.57, 1.22], at: [3.2, 4.75, 0.78], fov: 60, sit: true, stand: [1.63, 3.85],
-    caption: 'His chair, by the fire. Here, presently, a game of word association: say the first word that comes.' },
+  { slug: 'chair', label: 'The Chair', short: 'Chair', pos: [1.04, 3.52, 1.22], at: [3.46, 1.83, 0.95], fov: 60, sit: true, stand: [1.57, 3.15],
+    caption: 'His chair, by the fire, turned to the room. Here, presently, a game of word association: say the first word that comes.' },
   { slug: 'desk', label: 'The Desk', short: 'Conclusion', pos: [5.08, 1.45, 1.22], at: [5.5, 1.45, 0.8], fov: 50, desk: true,
     caption: 'An unstamped letter on the desk. Press it to read.' },
   { slug: 'box', label: 'The Clues', short: 'Clues', pos: [3.22, 0.82, 1.6], at: [3.22, 1.72, 0.64], fov: 50,
@@ -62,7 +62,7 @@ const STATIONS = [
 // The smallest box containing the point wins. `pass` boxes (window openings) also catch a press
 // that goes straight through them to the street outside.
 const HOTSPOTS = [
-  ['chair', [0.35, 2.85, 0], [1.7, 4.25, 1.5]], ['chair', [1.52, 2.98, 0], [1.98, 3.42, 1.05]],
+  ['chair', [0.35, 2.85, 0], [1.7, 4.25, 1.5]], ['chair', [0.88, 2.52, 0], [1.34, 2.96, 1.05]],
   ['desk', [5.28, 0.8, 0], [6.02, 2.1, 0.97]], ['desk', [4.78, 1.18, 0], [5.36, 1.72, 1.12]],
   ['letter', [5.34, 1.33, 0.78], [5.66, 1.57, 0.83]],
   ['woman', [5.88, 1.6, 0.79], [6.04, 1.8, 0.97]],
@@ -95,7 +95,7 @@ const HOTSPOTS = [
 const OBSTACLES = [
   { rect: [2.15, 0.98, 4.25, 2.32] },    // the centre table, with the box on it
   { rect: [0.3, 2.85, 1.72, 4.3] },      // the wingback, by the fire
-  { rect: [1.5, 2.95, 2.02, 3.45] },     // its side table and reading lamp
+  { rect: [0.84, 2.46, 1.38, 3.0] },     // its side table and reading lamp
   { rect: [0.3, 1.35, 0.68, 2.58] },     // the cabinet under the moor
   { rect: [3.3, -2.6, 5.3, -1.65] },     // the settee
   { rect: [0.0, -2.4, 0.95, -0.7] },     // the chemistry table
@@ -148,7 +148,11 @@ export default {
   // night: deep shadow indoors with lit pools kept bright; outside darker still, a little mist, and
   // the moon low in the south-west (its direction from the room, three.js axes)
   ink: { exposure: 1.25, gamma: 1.05, outdoorExposure: 1.7, outdoorGamma: 1.7, fogNear: 10, fogFar: 120, fogMax: 0.22, fogMin: 0.0,
-    firePos: [3.2, 0.4, -4.83], fireFlicker: 0.13,
+    firePos: [3.2, 0.4, -4.83], fireFlicker: 0.34,
+    // what the books are lit by (three.js axes, strength): the piano lamp, the chair's reading lamp,
+    // the cabinet lamp, and the fire (last: it wavers)
+    bookLight0: [5.85, 1.45, -4.3, 0.9], bookLight1: [1.11, 0.91, -2.74, 1.1], bookLight2: [0.26, 1.4, -1.95, 0.6],
+    bookLight3: [3.2, 0.5, -4.55, 0.65],
     unlitLight: 0.36, propLight: 0.62, skyZenith: 0.12, skyHorizon: 0.36, moonGlow: 0.6, moonDir: [-0.224, 0.419, 0.88] },
   portal: {
     anchor: 'GAME_LETTER', station: 'desk', hotspot: 'letter',

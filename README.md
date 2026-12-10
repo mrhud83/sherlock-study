@@ -87,6 +87,9 @@ Everything on the walls means something:
 It is a quarter past four in the morning. The lamps and the fire light the room, and the moon is low in the
 south-west.
 
+**The portraits** of General Gordon (Samuel Cousins' mezzotint) and Henry Ward Beecher (J. C. Buttre's 1870
+engraving) and the Vernet are photographs of public-domain works from Wikimedia Commons (`art/source/`).
+
 **Outside the east window** is Baker Street at night, one flight below the floor.
 - Across the road is a terrace of tall brick houses with a few windows still lit, a tobacconist's, lodgings to
   let, and a covered passage with a lamp burning at its far end.
@@ -94,8 +97,8 @@ south-west.
   held frames a second: a couple talking, a woman pouring out for an old man, a man pacing upstairs.
 - The lit windows show their light without throwing a glow on the brick round them.
 
-**Through the doorway in the west wall** a long papered hall, with a hall table under a great dark storm
-painting (the *Matilda Briggs*, lost with all hands) and a hat-stand, leads to the dining room, where a table is laid for six under a lit candelabrum.
+**Through the doorway in the west wall** a long papered hall, with a hall table under Claude-Joseph
+Vernet's *A Shipwreck in Stormy Seas* in a gilt frame (his grandmother was the sister of Vernet, the French artist) and a hat-stand, leads to the dining room, where a table is laid for six under a lit candelabrum.
 
 **Out of the side window** a yard wall and a cobbled mews lead to the backs of the next street. There are
 sculleries, drainpipes and a lit stair window, a constable on his beat, a cat on a scullery roof, and the moon
@@ -175,17 +178,18 @@ Each material carries `ink_albedo` (paper 1 … ink 0) and `ink_pattern`, a patt
 - **The clues (the box):** you stand over the table looking down at the box and the note. A candle on a tall
   stick beside it comes up, steady, and lights the box and the table from where it stands (its light is drawn
   live, falling off with distance and turning away from faces that face away); it goes out when you leave.
-- **The chair:** a tall wingback by the fire, with a side table and reading lamp at its right hand. You sit in
-  it facing the fire. It is where the word-association game will be.
+- **The chair:** a tall wingback by the fire, turned to the room, with a side table and reading lamp at its
+  right hand. Under the Dartmoor map by the hall door stands a chest of four drawers with its lamp. It is where the word-association game will be.
 - **The violin** (`src/engine/performance.js`): you begin seated on the settee facing the fire, the violin
   playing (from your first touch or key, as browsers require). Press it later and you sit there again. It plays `public/audio/violin.mp3` if present; otherwise a synthesised
   stand-in (`music.js`). Going anywhere else lays it back.
-- **Firelight:** the fire's baked light on what is near it wavers a little with the flames' own frames
-  (`ink.firePos`, `ink.fireFlicker`).
+- **Firelight:** the fire's baked light on what is near it, and facing it (the hearth, the breast, the walls
+  either side), wavers with the flames' own frames (`ink.firePos`, `ink.fireFlicker`).
 - **Books:** each volume carries its own number (the bake gives every connected box one), so each is hatched
-  its own way (along the spine or across, a little askew), has its own leather, and some carry raised bands
-  (gilt on the dark ones) and a label. Light on books is pressed a little harder, so the pools from the reading
-  lamp, the floor lamp and the fire read across the rows. Tall folios, squat duodecimos, flat stacks and the odd
+  its own way (along the spine or across, a little askew), has its own leather, and some pale ones carry
+  inked raised bands and a label. Books are shaded live by the lights that would reach them (`ink.bookLight0-3`:
+  the piano lamp, the chair's reading lamp, the cabinet lamp, the fire): each falls off with distance and turns
+  away from spines facing away, so the rows brighten toward a lamp and sink into hatching away from it. Tall folios, squat duodecimos, flat stacks and the odd
   volume leaning into a gap break up the rows.
 - **Flames** (the fire, the candle, the lamps, the gas jets): each carries its own base and height in its UVs, so
   the same stop-motion animation works at any size.
