@@ -69,43 +69,35 @@ h1 { margin: 0; font: 400 22px/1.1 var(--fell-sc); letter-spacing: 0.02em; }
 }
 @media (prefers-reduced-motion: reduce) { #hint { animation: none; } }
 
-/* ---------------------------------------------------------------- the desk letter -> the game */
-body.diving .masthead, body.diving .caption, body.diving #stations { opacity: 0; pointer-events: none; }
-.masthead, .caption, #stations { transition: opacity 0.8s ease; }
-body.diving .frame { position: fixed; inset: 0; border-color: transparent; padding: 0; box-shadow: none; z-index: 1; }
-.frame { transition: border-color 0.8s ease; }
+/* ---------------------------------------------------------------- pressing things */
+#tip {
+  position: fixed; left: 0; top: 0; margin: 0; z-index: 4; pointer-events: none;
+  padding: 2px 9px; background: var(--paper); border: 1px solid var(--ink);
+  font: italic 15px var(--fell); white-space: nowrap; opacity: 0; transition: opacity 0.15s ease;
+}
+#tip.on { opacity: 1; }
+body.diving #tip { display: none; }
+.caption { max-width: 34em; margin-inline: auto; }
 
-#dive { position: fixed; inset: 0; z-index: 3; pointer-events: none; visibility: hidden; overflow: hidden; }
-#dive.on { visibility: visible; mix-blend-mode: multiply; }   /* printed onto the paper */
-#dive.full { mix-blend-mode: normal; }
+/* ---------------------------------------------------------------- the desk letter -> the game */
+/* The homepage sits on the letter exactly as it will fill the window: same size, same colours.
+   Only its transform changes, so the move into the game is one continuous zoom. */
+#dive { position: fixed; inset: 0; z-index: 3; pointer-events: none; overflow: hidden; }
 #dive .page {
   position: absolute; left: 0; top: 0; transform-origin: 0 0; opacity: 0;
-  transition: opacity 0.6s ease; will-change: transform;
+  transition: opacity 0.7s ease; will-change: transform; background: #f2ecdf;
 }
-#dive.reading .page { opacity: 1; }
-#dive .writing {
-  position: absolute; inset: 0; display: grid; place-content: center; text-align: center;
-  color: var(--ink); transition: opacity 0.8s ease;
-}
-#dive .writing .t { margin: 0; font: italic 400 19vmin/1 var(--fell); }
-#dive .writing .s { margin: 5vmin 0 0; font: italic 400 7vmin/1.2 var(--fell); color: var(--ink); }
-#dive iframe {
-  position: absolute; left: 0; top: 0; border: 0; background: transparent; opacity: 0;
-  filter: grayscale(1) sepia(0.35) contrast(1.15);
-  transition: opacity 0.9s ease, filter 0.8s ease;
-}
-#dive.printed .writing { opacity: 0; }
-#dive.printed iframe { opacity: 1; }
+#dive.on.ready .page { opacity: 1; }
+#dive iframe { position: absolute; left: 0; top: 0; border: 0; background: #f2ecdf; pointer-events: none; }
 #dive.full { pointer-events: auto; }
-#dive.full .page { inset: 0; width: 100% !important; height: 100% !important; }
-#dive.full iframe { width: 100% !important; height: 100% !important; filter: none; pointer-events: auto; }
+#dive.full .page { opacity: 1; transition: none; }
+#dive.full iframe { pointer-events: auto; }
 #dive .leave {
   position: absolute; left: calc(env(safe-area-inset-left) + 12px); top: calc(env(safe-area-inset-top) + 12px);
   appearance: none; border: 1px solid var(--ink); background: var(--paper); color: var(--ink);
   font: italic 15px/1 var(--fell); padding: 7px 12px; cursor: pointer;
-  opacity: 0; pointer-events: none; transition: opacity 0.5s ease 0.6s;
+  opacity: 0; pointer-events: none; transition: opacity 0.4s ease;
 }
-#dive.on .leave { opacity: 1; pointer-events: auto; }
+#dive.full .leave { opacity: 1; pointer-events: auto; transition-delay: 0.3s; }
 body.diving #hint { display: none; }
-#dive.full { background: var(--paper); }
-body.in-game .frame { visibility: hidden; }
+body.in-game .frame canvas { visibility: hidden; }

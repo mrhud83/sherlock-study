@@ -17,12 +17,13 @@ import {
   positionLocal, fwidth, fract, abs, min, max, clamp, mix, smoothstep, select, sin, cos, floor, dot,
   time, mrt, output, normalView, packNormalToRGB, unpackRGBToNormal, pass, screenUV, screenSize,
   perspectiveDepthToViewZ, cameraNear, cameraFar, hash, length, log2, exp2,
-  modelWorldMatrix, modelWorldMatrixInverse,
+  modelWorldMatrix, modelWorldMatrixInverse, cameraPosition, mod,
 } from 'three/tsl';
 
 export const PAT = {
   PLAIN: 0, DAMASK: 1, FLEUR: 2, RUG: 3, FLOOR: 4, BOOK: 5, FLAME: 6, PAPER: 7,
   TREE: 8, BOTANICAL: 9, BOX_FRONT: 10, BOX_TOP: 11, NOTE: 12, FRINGE: 13, GLOW: 14,
+  ATLAS: 15, BRICK: 16,
 };
 const linear = (hex) => new THREE.Color(hex);           // sRGB hex -> linear working colour
 export const PAPER = linear('#f2ece0');
@@ -82,7 +83,14 @@ function rule(coord, spacing, fp, widthPx) {
   return mix(float(widthPx).div(spPx).min(1), line, smoothstep(2.5, 6.0, spPx));
 }
 
-export function createInkMaterial({ lightmap, lightScale = 1, patterns, decals }) {
+/** London fog: out-of-doors surfaces (colour alpha 0) fade toward the paper with distance. */
+export function fogAmount() {
+  const outdoor = attribute('color', 'vec4').w.oneMinus();
+  const dist = length(positionWorld.sub(cameraPosition));
+  return outdoor.mul(smoothstep(3.0, 70.0, dist).mul(0.78).add(0.12));
+}
+
+export function createInkMaterial({ lightmap, lightScale = 1, patterns, decals, atlas }) {
   const m = new THREE.MeshBasicNodeMaterial();
   const ink = attribute('color', 'vec4');
   const albedo = ink.x;
@@ -106,7 +114,8 @@ export function createInkMaterial({ lightmap, lightScale = 1, patterns, decals }
     const light = lightmap ? texture(lightmap, uv(1)).x.mul(lightScale) : float(1);
     const shade = clamp(light.mul(inkParams.exposure), 0, 1).pow(0.6);
     const value = albedo.mul(shade).toVar();
-    const dark = clamp(float(0.94).sub(value).div(0.86), 0, 1).toVar();
+    // labelled art (spines, pictures, signs) keeps its own drawing legible: hatch it lightly
+    const dark = clamp(float(0.94).sub(value).div(0.86), 0, 1).mul(select(is(PAT.ATLAS), 0.45, 1.0)).toVar();
 
     // ---- hatch plane: world coordinates on the dominant axis of the surface normal
     const n = normalWorld.abs();
@@ -162,7 +171,13 @@ export function createInkMaterial({ lightmap, lightScale = 1, patterns, decals }
     const grain = strokes(grainQ, vec2(1, 0), float(0.02), fpu, float(0.35), float(0.12), 7);
     const floorInk = max(max(seam, joint), grain.mul(0.85)).mul(select(is(PAT.FLOOR), 1.0, 0.0));
     const fringe = rule(uv0.x, 0.012, fpu, 1.0).mul(select(is(PAT.FRINGE), 1.0, 0.0));
-    const extra = clamp(pat.add(dec).add(floorInk).add(fringe), 0, 1);
+    const art = texture(atlas, vec2(uv0.x, uv0.y.oneMinus())).x.oneMinus().mul(select(is(PAT.ATLAS), 1.0, 0.0));
+    // brick: 75 mm courses with staggered perpends, fading to tone when they get too fine
+    const course = floor(uv0.y.div(0.075));
+    const bed = rule(uv0.y, 0.075, fpu, 0.7);
+    const perp = rule(uv0.x.add(mod(course, 2).mul(0.1125)), 0.225, fpu, 0.7);
+    const brick = max(bed, perp).mul(0.8).mul(select(is(PAT.BRICK), 1.0, 0.0));
+    const extra = clamp(pat.add(dec).add(floorInk).add(fringe).add(art).add(brick), 0, 1);
 
     const coverage = hatch.oneMinus().mul(extra.oneMinus()).oneMinus();
     let col = mix(color(PAPER), color(INK), coverage);
@@ -173,6 +188,7 @@ export function createInkMaterial({ lightmap, lightScale = 1, patterns, decals }
     col = select(is(PAT.FLAME), fire, col);
     col = select(is(PAT.PAPER), color(PAPER), col);
     col = select(is(PAT.GLOW), mix(color(PAPER), vec3(1.0, 0.93, 0.78), 0.35), col);
+    col = mix(col, color(PAPER), fogAmount());
     const v = inkParams.view;
     const dbg = select(v.equal(1), vec3(value), select(v.equal(2), vec3(hatch),
       select(v.equal(3), vec3(pat.add(dec)), select(v.equal(4), vec3(floorInk), col))));
@@ -193,7 +209,11 @@ export function createInkPipeline(renderer, scene, camera) {
   const pipeline = new THREE.RenderPipeline(renderer);
   const scenePass = pass(scene, camera);
   // ids = (tone, pattern) from the per-face ink attribute, so wallpaper/plaster boundaries get a line
-  scenePass.setMRT(mrt({ output, normal: packNormalToRGB(normalView), ids: vec4(attribute('color', 'vec4').xy, 0, 1) }));
+  // ids.z carries the fog, so outlines thin out into it along with everything else
+  // (atlas art leaves its pattern id out, so a drawing straight on the plaster gets no border)
+  const inkAttr = attribute('color', 'vec4');
+  const idPat = select(floor(inkAttr.y.mul(32).add(0.5)).equal(PAT.ATLAS), float(0), inkAttr.y);
+  scenePass.setMRT(mrt({ output, normal: packNormalToRGB(normalView), ids: vec4(inkAttr.x, idPat, fogAmount(), 1) }));
   const colorTex = scenePass.getTextureNode('output');
   const normalTex = scenePass.getTextureNode('normal');
   const idsTex = scenePass.getTextureNode('ids');
@@ -224,7 +244,7 @@ export function createInkPipeline(renderer, scene, camera) {
     const idDiff = (o) => length(idsTex.sample(at(o)).xy.sub(idC));
     const eIds = smoothstep(0.015, 0.04, max(max(idDiff(vec2(1, 0)), idDiff(vec2(-1, 0))), max(idDiff(vec2(0, 1)), idDiff(vec2(0, -1)))));
 
-    const edge = max(max(eDepth, eNormal), eIds);
+    const edge = max(max(eDepth, eNormal), eIds).mul(idsTex.sample(uvc).z.oneMinus());
     const base = colorTex.sample(uvc).xyz;
     const inked = mix(base, color(INK), edge.mul(0.95));
 

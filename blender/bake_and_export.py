@@ -17,7 +17,7 @@ The web renders everything as pen and ink, so the bake carries *light*, not colo
     unbaked paper "Exterior" outside the window;
   * normals are exported because the web outline pass needs them.
 """
-import bpy, bmesh, math, os, sys, time
+import bpy, bmesh, json, math, os, sys, time
 import numpy as np
 from mathutils import Vector
 
@@ -32,9 +32,11 @@ os.makedirs(TEX_DIR, exist_ok=True)
 
 SAMPLES = 16 if QUICK else 128
 RES_DIV = 4 if QUICK else 1
-ATLAS_RES = {"Shell": 2048, "FireplaceBuiltins": 1024, "Furniture": 2048, "Props": 1024}
+ATLAS_RES = {"Shell": 2048, "FireplaceBuiltins": 1024, "Furniture": 2048, "Props": 1024, "Street": 1024}
 MARGIN_PX = 16
-DECALS = {8, 9, 10, 11, 12}          # TREE, BOTANICAL, BOX_FRONT, BOX_TOP, NOTE
+DECALS = {8, 9, 10, 11, 12, 15}      # TREE, BOTANICAL, BOX_FRONT, BOX_TOP, NOTE, ATLAS
+PAT_ATLAS = 15
+ART = json.load(open(os.path.join(ROOT, "art", "atlas.json")))
 PATTERN_DIV = 32.0
 
 scene = bpy.context.scene
@@ -61,6 +63,8 @@ for n in ("Atmosphere_Volume_PREVIEWONLY", "Window_Glass"):
     if n in bpy.data.objects:
         bpy.data.objects.remove(bpy.data.objects[n], do_unlink=True)
 EXTERIOR = [o for o in scene.objects if o.type == "MESH" and o.name.startswith("Exterior_")]
+OUTDOOR = {o.name for o in scene.objects if o.type == "MESH" and
+           ({c.name for c in o.users_collection} & {"12_Street", "13_Exterior"} or o in EXTERIOR)}
 
 # ---------------------------------------------------------------- station targets
 def look_target(cam, dist=3.0):
@@ -82,6 +86,8 @@ def atlas_for(o):
     if o in EXTERIOR:
         return None
     colls = {c.name for c in o.users_collection}
+    if "12_Street" in colls:
+        return "Street"
     if o.name.startswith(PROP_NAMES) or "09_Props" in colls:
         return "Props"
     if colls & {"01_Shell", "04_Window"}:
@@ -127,6 +133,9 @@ def face_uv(co, n, decal, bounds):
 
 def write_ink(o):
     me = o.data
+    outdoor = 0.0 if o.name in OUTDOOR else 1.0       # alpha 0 = out of doors (fogged by the viewer)
+    cell = ART.get(o.get("atlas", ""), None)
+    rot = int(o.get("atlas_rot", 0))
     while me.uv_layers:
         me.uv_layers.remove(me.uv_layers[0])
     uv = me.uv_layers.new(name="UVMap")
@@ -143,9 +152,20 @@ def write_ink(o):
         decal = pat in DECALS
         raw = [face_uv(me.vertices[me.loops[li].vertex_index].co, n, False, None) for li in p.loop_indices]
         bounds = ((min(r[0] for r in raw), min(r[1] for r in raw)), (max(r[0] for r in raw), max(r[1] for r in raw)))
+        if pat == PAT_ATLAS and not cell:
+            raise RuntimeError(f"{o.name}: atlas material without an atlas cell")
         for li, r in zip(p.loop_indices, raw):
-            uv.data[li].uv = face_uv(me.vertices[me.loops[li].vertex_index].co, n, decal, bounds) if decal else r
-            col.data[li].color = (albedo, pat / PATTERN_DIV, emit, 1.0)
+            if decal:
+                fu, fv = face_uv(me.vertices[me.loops[li].vertex_index].co, n, decal, bounds)
+                if pat == PAT_ATLAS:
+                    if rot == 1:
+                        fu, fv = 1 - fv, fu
+                    u0, v0, u1, v1 = cell["rect"]
+                    fu, fv = u0 + fu * (u1 - u0), v0 + fv * (v1 - v0)
+                uv.data[li].uv = (fu, fv)
+            else:
+                uv.data[li].uv = r
+            col.data[li].color = (albedo, pat / PATTERN_DIV, emit, outdoor)
     me.color_attributes.active_color = col
 
 for o in all_meshes:
@@ -165,15 +185,20 @@ ext = bpy.context.view_layer.objects.active
 ext.name = ext.data.name = "EXTERIOR"
 
 # ---------------------------------------------------------------- cull never-seen faces
-W, D, H, EPS = 6.4, 5.2, 7.0, 0.012
+W, D, H, S, EPS = 6.4, 5.2, 7.0, -2.6, 0.012
 def never_seen(f):
     c, n = f.calc_center_median(), f.normal
     return ((n.x > 0.5 and c.x > W + 0.16) or (n.x < -0.5 and c.x < -EPS) or
-            (n.y > 0.5 and c.y > D + EPS) or (n.z > 0.5 and c.z > H + EPS) or
-            (n.z < -0.5 and c.z < 0.006))
+            (n.y > 0.5 and c.y > D + EPS) or (n.y < -0.5 and c.y < S - EPS) or
+            (n.z > 0.5 and c.z > H + EPS) or (n.z < -0.5 and c.z < 0.006))
+def never_seen_street(f):
+    # the street is only ever seen from inside the room, west of it and above most of it
+    c, n = f.calc_center_median(), f.normal
+    return n.x > 0.5 or (n.z < -0.5 and c.z < 1.0)
 for name, o in joined.items():
     bm = bmesh.new(); bm.from_mesh(o.data)
-    dead = [f for f in bm.faces if never_seen(f)]
+    test = never_seen_street if name == "Street" else never_seen
+    dead = [f for f in bm.faces if test(f)]
     bmesh.ops.delete(bm, geom=dead, context="FACES")
     bm.to_mesh(o.data); bm.free()
     log(f"cull {name}: removed {len(dead)} faces, {len(o.data.polygons)} left")
@@ -189,7 +214,7 @@ for name, o in joined.items():
     bpy.ops.mesh.select_all(action="SELECT")
     # Island margin of ~4 texels. The earlier 0.02 (2% of the atlas per island) cannot fit the
     # thousands of islands books and turned legs produce, and the packer shrinks them to nothing.
-    margin = 4.0 / ATLAS_RES[name]
+    margin = (2.0 if name == "Street" else 4.0) / ATLAS_RES[name]
     bpy.ops.uv.smart_project(angle_limit=math.radians(66), island_margin=margin,
                              area_weight=0.0, correct_aspect=True, scale_to_bounds=False)
     bpy.ops.uv.select_all(action="SELECT")

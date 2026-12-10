@@ -13,7 +13,7 @@ const hash = (files) => {
 export default defineConfig({
   base: './',   // relative, so the build works under https://<user>.github.io/<repo>/
   define: {
-    __ASSET_VERSION__: JSON.stringify(hash(['public/study.glb', 'public/ink/patterns.png', 'public/ink/decals.png'])),
+    __ASSET_VERSION__: JSON.stringify(hash(['public/study.glb', 'public/ink/patterns.png', 'public/ink/decals.png', 'public/ink/atlas.png'])),
   },
   build: { target: 'es2022', chunkSizeWarningLimit: 1500 },
   esbuild: { target: 'es2022' },
