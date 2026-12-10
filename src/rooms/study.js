@@ -148,7 +148,7 @@ export default {
   // night: deep shadow indoors with lit pools kept bright; outside darker still, a little mist, and
   // the moon low in the south-west (its direction from the room, three.js axes)
   ink: { exposure: 1.25, gamma: 1.05, outdoorExposure: 1.7, outdoorGamma: 1.7, fogNear: 10, fogFar: 120, fogMax: 0.22, fogMin: 0.0,
-    firePos: [3.2, 0.4, -4.83], fireFlicker: 0.34,
+    firePos: [3.2, 0.4, -4.83], fireFlicker: 0.1,
     // what the books are lit by (three.js axes, strength): the piano lamp, the chair's reading lamp,
     // the cabinet lamp, and the fire (last: it wavers)
     bookLight0: [5.85, 1.45, -4.3, 0.9], bookLight1: [1.11, 0.91, -2.74, 1.1], bookLight2: [0.26, 1.4, -1.95, 0.6],

@@ -145,7 +145,9 @@ export function createInkMaterial({ lightmap, lightScale = 1, patterns, decals, 
     const toFire = inkParams.firePos.sub(positionWorld);
     const fireNear = float(1).div(dot(toFire, toFire).mul(0.28).add(1.0));
     const fireFace = dot(normalWorld, normalize(toFire)).mul(0.7).add(0.3).max(0);
-    const fireWave = sin(step.mul(2.93)).mul(0.5).add(sin(step.mul(1.71).add(1.1)).mul(0.3)).add(sin(step.mul(5.37).add(2.3)).mul(0.2));
+    // (it drifts smoothly and slowly, never jumping with the flames' frames)
+    const ft_ = time.mul(FPS * 0.45);
+    const fireWave = sin(ft_.mul(2.93)).mul(0.5).add(sin(ft_.mul(1.71).add(1.1)).mul(0.3)).add(sin(ft_.mul(5.37).add(2.3)).mul(0.2));
     const fireMod = fireWave.mul(fireNear).mul(fireFace).mul(inkParams.fireFlicker).mul(ink.w).add(1.0);
     const light = (lightmap ? texture(lightmap, uv(1)).x.mul(lightScale) : float(lightScale)).mul(fireMod);
     // the live candle: falls off with distance, wraps a little round the form, indoors only
@@ -169,7 +171,7 @@ export function createInkMaterial({ lightmap, lightScale = 1, patterns, decals, 
       const lam = dot(normalWorld, normalize(to)).mul(0.85).add(0.15).max(0);
       return L.w.mul(lam).div(dot(to, to).add(0.25));
     };
-    const fireB = bookLit(inkParams.bookLight3).mul(fireWave.mul(inkParams.fireFlicker).mul(1.5).add(1.0));
+    const fireB = bookLit(inkParams.bookLight3).mul(fireWave.mul(inkParams.fireFlicker).mul(0.8).add(1.0));
     const bookL = bookLit(inkParams.bookLight0).add(bookLit(inkParams.bookLight1)).add(bookLit(inkParams.bookLight2)).add(fireB);
     const bookShade = clamp(bookL.mul(exposure).add(shade.mul(0.2)), 0, 0.92).pow(1.25);
     const bookTone = select(isBook, hash(bookVar.mul(911).add(7)).mul(0.7).add(0.6), float(1));
