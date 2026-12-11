@@ -95,12 +95,19 @@ engraving) and the Vernet are photographs of public-domain works from Wikimedia 
 - In three of the lit windows people are seen only as their shapes against the light, acting on a loop a few
   held frames a second: a couple talking, a woman pouring out for an old man, a man pacing upstairs.
 - The lit windows show their light without throwing a glow on the brick round them.
+- Every twenty seconds or so someone in one of four dark windows lights a lamp (a stutter as it catches, then
+  steady) and puts it out again about twenty seconds later (`room.streetLights`; the panes are `StreetLit_*`,
+  unbaked, laid over the dark glass).
 
 **Through the doorway in the west wall** a long papered hall, with a hall table under Claude-Joseph
-Vernet's *A Shipwreck in Stormy Seas* in a gilt frame (his grandmother was the sister of Vernet, the French artist) and a hat-stand, leads to the dining room, where a table is laid for six under a lit candelabrum.
+Vernet's *A Shipwreck in Stormy Seas* in a gilt frame (his grandmother was the sister of Vernet, the French artist), leads to the dining room, where a table is laid for six under a lit candelabrum.
 
-**Out of the corner window** (east wall, south) one looks down Baker Street; the sideboard stands between it
-and the big window, with the *Gloria Scott* above.
+**Out of the corner window** (east wall, south) one looks down Baker Street. Between it and the big window
+stands the desk, a big pedestal desk against the wall, under the *Gloria Scott*: piles of books leaning every
+way, one open, one face down, drifts of papers and letters, a rolled chart, the inkwell, the photograph, a
+candle and a lamp, and in the clear space before the chair the letter that is the way into the game.
+
+**By the settee**, at its east end, a little round table with a cup, an ashtray and a book.
 
 **Outside the study door** is the landing: a gas jet turned low, a hall chair, and the stair going down into
 the dark past a turned newel.
@@ -186,10 +193,11 @@ Each material carries `ink_albedo` (paper 1 … ink 0) and `ink_pattern`, a patt
 - **The clues (the box):** you stand over the table looking down at the box and the note. A candle on a tall
   stick beside it comes up, steady, and lights the box and the table from where it stands (its light is drawn
   live, falling off with distance and turning away from faces that face away); it goes out when you leave.
-- **The chair:** a tall wingback by the fire, turned to the room, with a side table and reading lamp at its
-  right hand. Under the Dartmoor map by the hall door stands a chest of four drawers with its lamp. It is where the word-association game will be.
-- **The way in** (`room.entrance`): you begin on the landing outside, facing the study door. It swings open,
-  you walk in and sit on the settee, and the door swings to behind you. (A `#station` in the address skips it.)
+- **The chair:** a tall wingback by the fire, turned to the room, with a side table at its right hand (a book
+  on it, no lamp: the fire lights it). Under the Dartmoor map by the hall door stands a chest of four drawers with its lamp. It is where the word-association game will be.
+- **The start:** you stand just inside the shut door, looking across the room to the far right-hand corner
+  (station `entry`). The engine can still begin on the landing and walk in (`room.entrance`: the door swings
+  open, you walk in, it swings to behind you), but the study no longer uses it.
 - **The violin** (`src/engine/performance.js`): you sit on the settee facing the fire, the violin
   playing (from your first touch or key, as browsers require). Press it later and you sit there again. It plays `public/audio/violin.mp3` if present; otherwise a synthesised
   stand-in (`music.js`). Going anywhere else lays it back.
@@ -198,7 +206,7 @@ Each material carries `ink_albedo` (paper 1 … ink 0) and `ink_pattern`, a patt
 - **Books:** each volume carries its own number (the bake gives every connected box one), so each is hatched
   its own way (along the spine or across, a little askew), has its own leather, and some pale ones carry
   inked raised bands and a label. Books are shaded live by the lights that would reach them (`ink.bookLight0-3`:
-  the piano lamp, the chair's reading lamp, the cabinet lamp, the fire): each falls off with distance and turns
+  the piano lamp, the desk lamp, the cabinet lamp, the fire): each falls off with distance and turns
   away from spines facing away, so the rows brighten toward a lamp and sink into hatching away from it. Tall folios, squat duodecimos, flat stacks and the odd
   volume leaning into a gap break up the rows.
 - **Flames** (the fire, the candle, the lamps, the gas jets): each carries its own base and height in its UVs, so

@@ -433,6 +433,31 @@ export async function start(room) {
   resize();
 
   const figures = createFigures(gltf.scene, room.figures ?? []);
+  // ---- lamps across the street (room.streetLights): every so often someone in a dark window lights
+  // one (a stutter as it catches, then steady), and some while later puts it out again
+  const sl = room.streetLights;
+  const streetLit = [];
+  if (sl) gltf.scene.traverse((o) => { if (o.isMesh && o.name.startsWith(sl.prefix)) { o.visible = false; streetLit.push({ o, on: 0, off: 0 }); } });
+  let nextLamp = 0;
+  const spread = (j) => (Math.random() * 2 - 1) * j;
+  function updateStreet(t) {
+    if (!streetLit.length) return;
+    if (!nextLamp) nextLamp = t + sl.every * 0.4;
+    if (t >= nextLamp) {
+      const dark = streetLit.filter((w) => !w.on);
+      if (dark.length) {
+        const w = dark[Math.floor(Math.random() * dark.length)];
+        w.on = t; w.off = t + sl.stay + spread(sl.jitter ?? 0);
+      }
+      nextLamp = t + sl.every + spread(sl.jitter ?? 0);
+    }
+    for (const w of streetLit) {
+      if (!w.on) continue;
+      if (t >= w.off) { w.on = 0; w.o.visible = false; continue; }
+      const a = t - w.on;
+      w.o.visible = a > 0.55 || (a > 0.12 && a < 0.28);
+    }
+  }
   const perf = room.performance ? createPerformance({ root: gltf.scene, names: room.performance, base: BASE }) : null;
   let leaving = false, pendingPerformance = false;
 
@@ -510,6 +535,7 @@ export async function start(room) {
     }
     lastPos.copy(view.pos); lastYaw = view.yaw; lastPitch = view.pitch;
     figures.update(now / 1000);
+    updateStreet(now / 1000);
     updateLamps(now, dt);
     if (door) {
       if (entering && -view.pos.z > ent.closeAfterY) { entering = false; doorWant = 0; }

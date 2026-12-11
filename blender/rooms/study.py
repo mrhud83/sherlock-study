@@ -446,8 +446,8 @@ for k in range(3):
     rod(f"SideTable_Leg_{k}", (0.015 * math.cos(a), 0.015 * math.sin(a), 0.2), (0.21 * math.cos(a), 0.21 * math.sin(a), 0.0),
         0.012, M["walnut"], ch, 0.007).parent = st
 
-# a small reading lamp on it, which lights the near bookcase from the side
-table_lamp("TableLamp_Chair", (1.11, 2.74, 0.68), ch, 28, scale=0.75)
+# on it, only a book and his pipe (no lamp: the fire is light enough to think by)
+_bk = box("SideTable_Book", (1.02, 2.66, 0.68), (1.2, 2.9, 0.715), BOOKS[1], ch, 0.003); turn(_bk, (0, 0, 0.5))
 
 floor_lamp("FloorLamp_Bookcase", (5.85, 4.3, 0), fu, 95)
 # left cabinet with a table lamp, by the hall door
@@ -468,39 +468,36 @@ table_lamp("TableLamp_Cabinet", (0.26, 1.95, 1.09), fu, 45)
 # Patterned side chair (balloon back) beside the right bookcase
 side_chair("SideChair_Fleur", (4.75, 3.65, 0), 200, fu)
 
-# Desk by the window
+# The desk: a big pedestal desk against the east wall, centred between the two windows, under
+# the Gloria Scott; buried in books, papers and correspondence
 dk = C["06_Station_Desk"]
-desk = empty("Desk", (5.65, 1.45, 0), dk)
-parts = [box("Desk_Top", (-0.34, -0.62, 0.76), (0.34, 0.62, 0.8), M["walnut"], dk, 0.008),
-         box("Desk_Apron", (-0.3, -0.58, 0.64), (0.3, 0.58, 0.76), M["walnut"], dk),
-         box("Desk_Drawer", (-0.31, -0.3, 0.655), (-0.3, 0.3, 0.745), M["ebony"], dk)]
-for i, (x, y) in enumerate([(-0.28, -0.56), (0.28, -0.56), (-0.28, 0.56), (0.28, 0.56)]):
-    parts.append(turned_leg(f"Desk_Leg_{i}", (x, y, 0), 0.64, M["walnut"], dk))
-for k in range(3):
-    zz = 0.8 + k * 0.05
-    parts.append(box(f"Desk_Books_{k}", (-0.15 + 0.01 * k, 0.24, zz), (0.14, 0.58 - 0.02 * k, zz + 0.046), BOOKS[(k * 3 + 1) % 7], dk, 0.003))
-parts.append(box("Desk_Books2", (-0.1, -0.5, 0.8), (0.16, -0.15, 0.86), BOOKS[5], dk, 0.003))
-inkwell = lathe("Desk_Inkwell", [(0, 0), (0.035, 0), (0.038, 0.035), (0.016, 0.05), (0.012, 0.06), (0, 0.06)], (0.19, -0.19, 0.8), M["ebony"], dk, 14)
-quill = rod("Desk_Quill", (0.19, -0.19, 0.83), (0.12, -0.05, 1.08), 0.0035, M["bone"], dk, 0.0012, 6)
-quill.parent = None
-for k in range(10):                       # the vane, feathering off the shaft
-    t = 0.35 + k * 0.065
-    px, py, pz = 0.19 + (0.12 - 0.19) * t, -0.19 + 0.14 * t, 0.83 + 0.25 * t
-    rod(f"Desk_QuillVane_{k}", (px, py, pz), (px - 0.018, py + 0.016 - 0.004 * k, pz - 0.006), 0.0025, M["paper"], dk, 0.001, 4).parent = desk
-parts += [inkwell, quill]
+DKX, DKY = 5.92, 0.5                       # its centre; the top runs y -0.42..1.42, x 5.5..6.34
+desk = empty("Desk", (DKX, DKY, 0), dk)
+parts = [box("Desk_Top", (-0.42, -0.92, 0.76), (0.42, 0.92, 0.8), M["walnut"], dk, 0.01),
+         box("Desk_TopEdge", (-0.425, -0.925, 0.735), (0.425, 0.925, 0.76), M["ebony"], dk, 0.006),
+         box("Desk_Apron", (-0.38, -0.44, 0.62), (0.4, 0.44, 0.735), M["walnut"], dk),
+         box("Desk_ApronDrawer", (-0.39, -0.36, 0.635), (-0.38, 0.36, 0.72), M["ebony"], dk),
+         box("Desk_KneeBack", (0.3, -0.44, 0.06), (0.34, 0.44, 0.62), M["walnut"], dk)]
+for side, (y0_, y1_) in (("L", (-0.9, -0.44)), ("R", (0.44, 0.9))):
+    parts.append(box(f"Desk_Pedestal_{side}", (-0.4, y0_, 0.08), (0.4, y1_, 0.735), M["walnut"], dk, 0.006))
+    parts.append(box(f"Desk_Plinth_{side}", (-0.41, y0_ - 0.01, 0.0), (0.41, y1_ + 0.01, 0.08), M["ebony"], dk, 0.004))
+    for k, (z0_, z1_) in enumerate([(0.12, 0.32), (0.35, 0.52), (0.55, 0.71)]):
+        parts.append(box(f"Desk_Drawer_{side}{k}", (-0.41, y0_ + 0.04, z0_), (-0.4, y1_ - 0.04, z1_), M["ebony"], dk, 0.003))
+        parts.append(sphere(f"Desk_Knob_{side}{k}", (-0.425, (y0_ + y1_) / 2, (z0_ + z1_) / 2), 0.016, M["brass"], dk))
+parts.append(sphere("Desk_Knob_Apron", (-0.4, 0.0, 0.68), 0.014, M["brass"], dk))
 for p in parts: p.parent = desk
-side_chair("DeskChair", (5.08, 1.45, 0), 90, dk)    # faces the desk
+side_chair("DeskChair", (5.24, 0.5, 0), 90, dk)    # faces the desk
+DZ0 = 0.8                                           # the top of the desk
 
-# The letter on the desk (the way into the game) and papers strewn about the desk and table.
-LETTER = (5.5005, 1.45)          # centre, world x/y; 0.297 long (+x, away from the seat) x 0.21 wide
-gl = box("GameLetter", (LETTER[0] - 0.1485, LETTER[1] - 0.105, 0.8), (LETTER[0] + 0.1485, LETTER[1] + 0.105, 0.8015), M["paper"], dk)
+# The letter on the desk (the way into the game), in the clear space in front of the chair.
+LETTER = (5.76, 0.5)          # centre, world x/y; 0.297 long (+x, away from the seat) x 0.21 wide
+gl = box("GameLetter", (LETTER[0] - 0.1485, LETTER[1] - 0.105, DZ0), (LETTER[0] + 0.1485, LETTER[1] + 0.105, DZ0 + 0.0015), M["paper"], dk)
 gl["atlas_rot"] = 1          # read from the chair: the top of the page points away (+x)
 face_material(gl, M["letter"], FACE_UP)
-# a candle at the desk's far corner
-# a candle under a glass hurricane shade at the back of the desk, by the wall side
-hurricane_candle("Desk_Candle", (5.91, 1.1, 0.8), dk, 12)
-table_lamp("Desk_Lamp", (5.9, 1.96, 0.8), dk, 30, scale=0.85)        # an oil lamp at the far corner
-empty("GAME_LETTER", (LETTER[0], LETTER[1], 0.8016), dk)["size"] = [0.297, 0.21]
+# a candle under a glass hurricane shade at the back, and an oil lamp at the far corner
+hurricane_candle("Desk_Candle", (6.22, 0.12, DZ0), dk, 12)
+table_lamp("Desk_Lamp", (6.16, 1.22, DZ0), dk, 30, scale=0.85)
+empty("GAME_LETTER", (LETTER[0], LETTER[1], DZ0 + 0.0016), dk)["size"] = [0.297, 0.21]
 
 def sheet(name, x, y, z, rot, tilt=0.0):
     o = box(name, (x - 0.105, y - 0.1485, z), (x + 0.105, y + 0.1485, z + 0.0015), M["note"], C["09_Props"])
@@ -511,8 +508,59 @@ def sheet(name, x, y, z, rot, tilt=0.0):
 def on_rug(x, y):
     return 1.0 < x < 5.2 and 0.45 < y < 3.35
 
-for i, (x, y) in enumerate([(5.78, 1.78), (5.86, 1.08), (5.2, 2.0)]):
-    sheet(f"Paper_Desk_{i}", x, y, 0.8 if x > 5.3 else 0.0, random.uniform(-0.9, 0.9))
+# ---- the mess: stacks of books leaning every way, an open book face down, another open on top,
+# drifts of papers and letters, a rolled chart, the inkwell and quill, a jack of sealing wax
+drng = random.Random(1887)
+def desk_book(name, cx, cy, z, sx, sy, th, rot, tone, tilt=(0.0, 0.0)):
+    o = box(name, (cx - sx / 2, cy - sy / 2, z), (cx + sx / 2, cy + sy / 2, z + th), BOOKS[tone], C["09_Props"], 0.003)
+    turn(o, (tilt[0], tilt[1], rot))
+    return o
+def stack(tag, cx, cy, n, z=DZ0, big=1.0):
+    for k in range(n):
+        sx, sy = drng.uniform(0.17, 0.25) * big, drng.uniform(0.24, 0.33) * big
+        th = drng.uniform(0.03, 0.07)
+        desk_book(f"Desk_Books_{tag}_{k}", cx + drng.uniform(-0.025, 0.025), cy + drng.uniform(-0.025, 0.025),
+                  z, sx, sy, th, drng.uniform(-0.35, 0.35), drng.randrange(7))
+        z += th
+    return z
+top_a = stack("a", 6.12, -0.24, 6, big=1.1)          # a tall pile at the left back, by the candle
+stack("b", 6.14, 0.42, 3)                    # a lower one at the back middle
+top_b = stack("c", 5.66, -0.25, 3, big=0.95)  # by his left hand
+stack("d", 6.14, 0.88, 4)                     # under the lamp's elbow
+# one open, face down, across the corner of pile c (a tent)
+for sx in (-1, 1):
+    desk_book(f"Desk_Books_Tent_{sx}", 5.64, -0.25 + sx * 0.085, top_b + 0.035, 0.24, 0.17, 0.012, 0.25, 2, (sx * 0.42, 0.0))
+# a big book lying open at his right hand, its pages fanned
+OBX, OBY = 5.7, 1.02
+desk_book("Desk_Books_Open_Cover", OBX, OBY, DZ0, 0.3, 0.46, 0.008, -0.18, 1)
+for sx in (-1, 1):
+    pg = box(f"Desk_Books_Open_Pages_{sx}", (OBX - 0.135, OBY + sx * 0.11 - 0.105, DZ0 + 0.008), (OBX + 0.135, OBY + sx * 0.11 + 0.105, DZ0 + 0.03), M["paper"], C["09_Props"], 0.004)
+    turn(pg, (sx * 0.07, 0.0, -0.18))
+# papers: loose sheets everywhere but on the letter, a few hanging off the front edge, letters with their envelopes
+SHEETS = [(5.95, 0.18, 0.4), (6.0, 0.72, -0.6), (5.98, -0.02, 1.2), (6.06, 0.6, 0.1), (5.62, 0.1, -0.3),
+          (5.58, 0.84, 0.7), (6.2, 0.2, 1.4), (5.9, 1.3, -0.9), (6.22, 0.75, 0.25), (5.55, -0.36, 0.95)]
+for i, (x, y, r) in enumerate(SHEETS):
+    if abs(x - LETTER[0]) < 0.24 and abs(y - LETTER[1]) < 0.2:
+        continue
+    sheet(f"Paper_Desk_{i}", x, y, DZ0 + 0.0018 * (i % 4 + 1), r + drng.uniform(-0.1, 0.1))
+for i, (x, y) in enumerate([(5.5, 0.12), (5.47, 0.95)]):          # slipping over the front edge
+    sheet(f"Paper_DeskEdge_{i}", x, y, DZ0 + 0.012, drng.uniform(-0.3, 0.3), 0.0)
+for i, (x, y, r) in enumerate([(5.86, 0.02, 0.5), (6.03, 0.33, -1.1), (5.9, 0.85, 0.3)]):
+    env = box(f"Paper_Envelope_{i}", (x - 0.06, y - 0.1, DZ0 + 0.009), (x + 0.06, y + 0.1, DZ0 + 0.012), M["paper"], C["09_Props"])
+    turn(env, (0, 0, r))
+for i, (x, y) in enumerate([(5.85, 1.3), (6.27, 0.3), (5.6, -0.1)]):
+    ball = sphere(f"Crumple_Desk_{i}", (x, y, DZ0 + 0.045), 0.045, M["paper"], C["09_Props"])
+    for v in ball.data.vertices:
+        v.co *= drng.uniform(0.75, 1.2)
+# a rolled chart, and its ribbon
+rod("Paper_Roll", (6.0, -0.1, top_a + 0.035), (6.22, -0.42, top_a + 0.035), 0.035, M["paper"], C["09_Props"], 0.035, 14)
+inkwell = lathe("Desk_Inkwell", [(0, 0), (0.035, 0), (0.038, 0.035), (0.016, 0.05), (0.012, 0.06), (0, 0.06)], (6.0, 0.98 - 0.4, DZ0), M["ebony"], dk, 14)
+quill = rod("Desk_Quill", (6.0, 0.58, DZ0 + 0.03), (5.93, 0.72, DZ0 + 0.28), 0.0035, M["bone"], dk, 0.0012, 6)
+for k in range(10):                       # the vane, feathering off the shaft
+    t = 0.35 + k * 0.065
+    px, py, pz = 6.0 - 0.07 * t, 0.58 + 0.14 * t, DZ0 + 0.03 + 0.25 * t
+    rod(f"Desk_QuillVane_{k}", (px, py, pz), (px - 0.018, py + 0.016 - 0.004 * k, pz - 0.006), 0.0025, M["paper"], dk, 0.001, 4)
+box("Desk_SealingWax", (5.66, 0.72, DZ0 + 0.003), (5.75, 0.735, DZ0 + 0.018), M["fleur"], C["09_Props"])
 for i, (x, y) in enumerate([(4.62, 1.0), (4.85, 2.3), (5.35, 0.62), (4.42, 1.72), (5.95, 2.55),
                             (2.25, 1.05), (3.95, 0.85), (2.6, 2.45), (4.2, 2.25), (3.05, 0.7), (1.8, 2.9)]):
     sheet(f"Paper_Floor_{i}", x, y, 0.0125 if on_rug(x, y) else 0.001, random.uniform(-3.1, 3.1),
@@ -666,6 +714,21 @@ for sx, x in ((-1, SOX0 + 0.12), (1, SOX1 - 0.12)):
     box(f"Settee_ArmPanel_{sx}", (x - 0.1, S + 0.1, 0.2), (x + 0.1, S + 0.88, 0.62), M["fleur"], fu2, 0.03)
 for i, (x, y) in enumerate([(SOX0 + 0.1, S + 0.12), (SOX1 - 0.1, S + 0.12), (SOX0 + 0.1, S + 0.84), (SOX1 - 0.1, S + 0.84)]):
     lathe(f"Settee_Leg_{i}", [(0, 0), (0.025, 0), (0.035, 0.08), (0.03, 0.2), (0, 0.22)], (x, y, 0), M["ebony"], fu2, 12)
+# a little round table at its east end (to the left of it, as one looks at it), with a cup,
+# an ashtray of dottles and a book on the shelf below
+STX, STY = 5.58, S + 0.4
+cyl("SetteeTable_Top", (STX, STY, 0.6), 0.2, 0.025, M["walnut"], fu2, 24)
+cyl("SetteeTable_Shelf", (STX, STY, 0.22), 0.14, 0.015, M["walnut"], fu2, 20)
+lathe("SetteeTable_Column", [(0, 0.12), (0.025, 0.12), (0.035, 0.2), (0.014, 0.28), (0.014, 0.56), (0.026, 0.6), (0, 0.6)], (STX, STY, 0), M["walnut"], fu2, 12)
+for k in range(3):
+    a_ = k * 2 * math.pi / 3 + 0.3
+    rod(f"SetteeTable_Leg_{k}", (STX + 0.018 * math.cos(a_), STY + 0.018 * math.sin(a_), 0.16), (STX + 0.22 * math.cos(a_), STY + 0.22 * math.sin(a_), 0.0),
+        0.012, M["walnut"], fu2, 0.007)
+lathe("SetteeTable_Ashtray", [(0, 0), (0.06, 0), (0.065, 0.02), (0.05, 0.022), (0.048, 0.008), (0, 0.008)], (STX - 0.07, STY + 0.06, 0.625), M["brass"], pr, 16)
+lathe("SetteeTable_Cup", [(0, 0), (0.025, 0), (0.04, 0.05), (0.042, 0.065), (0, 0.065)], (STX + 0.08, STY - 0.04, 0.635), M["china"], pr, 14)
+lathe("SetteeTable_Saucer", [(0, 0), (0.065, 0), (0.07, 0.01), (0, 0.01)], (STX + 0.08, STY - 0.04, 0.625), M["china"], pr, 16)
+_bk2 = box("SetteeTable_Book", (STX - 0.1, STY - 0.14, 0.235), (STX + 0.1, STY + 0.1, 0.27), BOOKS[3], pr, 0.003); turn(_bk2, (0, 0, -0.4))
+
 # the violin and bow are exported whole (unbaked): taken up when he plays, laid back after
 mv = C["Movables"]
 violin("Violin", (4.1, S + 0.52, 0.575), (math.radians(2), math.radians(-6), math.radians(-78)), mv)
@@ -676,32 +739,13 @@ violin_bow("Violin_Bow", (3.72, S + 0.3, 0.57), (4.42, S + 0.74, 0.585), mv)
 framed("Portrait_Gordon", "portrait_gordon", pr, "S", 5.3, 5.62, 2.15, 2.57, border=0.03)
 framed("Portrait_Beecher", "portrait_beecher", pr, "S", 5.82, 6.14, 2.15, 2.57, border=0.03)
 
-# ---- the sideboard (east wall, between the two windows) with the gasogene and the tantalus; the Gloria Scott above
-SBY0, SBY1 = -0.95, 0.45            # between the corner window and the desk
-box("Sideboard", (W - 0.5, SBY0, 0.12), (W, SBY1, 0.92), M["walnut"], fu2, 0.01)
-box("Sideboard_Top", (W - 0.54, SBY0 - 0.04, 0.92), (W, SBY1 + 0.04, 0.96), M["walnut"], fu2, 0.008)
-for k in range(3):
-    y0_ = SBY0 + 0.06 + k * (SBY1 - SBY0 - 0.12) / 3
-    box(f"Sideboard_Door_{k}", (W - 0.51, y0_ + 0.02, 0.18), (W - 0.5, y0_ + (SBY1 - SBY0 - 0.12) / 3 - 0.02, 0.86), M["ebony"], fu2)
-for i, y in enumerate([SBY0 + 0.05, SBY1 - 0.05]):
-    lathe(f"Sideboard_Foot_{i}", [(0, 0), (0.03, 0), (0.04, 0.12), (0, 0.12)], (W - 0.45, y, 0), M["ebony"], fu2, 10)
-gx, gy = W - 0.25, SBY0 + 0.35
-sphere("Gasogene_Low", (gx, gy, 1.06), 0.1, M["glass"], pr)
-sphere("Gasogene_High", (gx, gy, 1.24), 0.075, M["glass"], pr)
-cyl("Gasogene_Neck", (gx, gy, 1.3), 0.02, 0.12, M["brass"], pr, 10)
-for k in range(6):                                        # its wire cage
-    a = k * math.pi / 3
-    wr = cyl(f"Gasogene_Wire_{k}", (gx + 0.1 * math.cos(a), gy + 0.1 * math.sin(a), 0.96), 0.003, 0.36, M["iron"], pr, 4)
-box("Tantalus", (W - 0.42, SBY1 - 0.55, 0.96), (W - 0.1, SBY1 - 0.15, 1.0), M["walnut"], pr, 0.005)
-for k in range(3):
-    lathe(f"Tantalus_Decanter_{k}", [(0, 0), (0.05, 0), (0.055, 0.12), (0.02, 0.17), (0.02, 0.2), (0.035, 0.22), (0, 0.25)], (W - 0.26, SBY1 - 0.48 + k * 0.13, 1.0), M["glass"], pr, 16)
-box("Tantalus_Bar", (W - 0.28, SBY1 - 0.55, 1.18), (W - 0.24, SBY1 - 0.15, 1.2), M["brass"], pr)
-framed("Print_GloriaScott", "gloria", pr, "E", -0.66, 0.16, 1.6, 2.22)
+# ---- the Gloria Scott, centred over the desk between the two windows
+framed("Print_GloriaScott", "gloria", pr, "E", DKY - 0.41, DKY + 0.41, 1.72, 2.34)
 
 # ---- the woman's photograph, propped on the desk, facing the chair
-ph = art("Desk_Photo", "woman", (5.95, 1.66, 0.8), (5.962, 1.76, 0.939), pr, FACE_W)
+ph = art("Desk_Photo", "woman", (6.2, 0.62, 0.8), (6.212, 0.72, 0.939), pr, FACE_W)
 turn(ph, (0, math.radians(-10), 0))
-box("Desk_Photo_Strut", (5.97, 1.7, 0.8), (6.01, 1.72, 0.9), M["ebony"], pr)
+box("Desk_Photo_Strut", (6.22, 0.66, 0.8), (6.26, 0.68, 0.9), M["ebony"], pr)
 
 # ---- a gasolier, unlit, hanging from the rose
 gz = 3.6
@@ -753,7 +797,7 @@ sphere("Hall_StudyDoor_Knob", (-1.06, HY0 - 0.17, 1.0), 0.03, M["brass"], hl)
 for nm, a, b in [("L", (0, HY0 - 0.14, 0), (0.035, HY0, HZS + 0.68)), ("R", (0, HY1, 0), (0.035, HY1 + 0.14, HZS + 0.68)),
                  ("T", (0, HY0 - 0.18, HZS + 0.68), (0.05, HY1 + 0.18, HZS + 0.8))]:
     box(f"Hall_Architrave_{nm}", a, b, M["trim"], sh, 0.008)
-# the hall table with a candlestick, a glass hung above it, prints on the opposite wall, a hat-stand
+# the hall table with a candlestick, a glass hung above it, prints on the opposite wall
 box("Hall_Table", (-2.55, HW1 - 0.36, 0.78), (-1.45, HW1, 0.82), M["walnut"], hl, 0.006)
 for i, x in enumerate((-2.5, -1.5)):
     for j, y in enumerate((HW1 - 0.32, HW1 - 0.04)):
@@ -772,8 +816,6 @@ box("Hall_PictureRail_N", (HX0, HW1 - 0.03, HH - 0.45), (-0.17, HW1, HH - 0.4), 
 for k, (cell, x0_) in enumerate((("rooftops", -3.7), ("gloria", -1.4))):
     box(f"Hall_Print_{k}_Frame", (x0_ - 0.04, HW0, 1.36), (x0_ + 0.76, HW0 + 0.03, 1.98), M["ebony"], hl, 0.004)
     art(f"Hall_Print_{k}", cell, (x0_, HW0 + 0.02, 1.4), (x0_ + 0.72, HW0 + 0.036, 1.94), hl, FACE_N)
-lathe("Hall_HatStand", [(0, 0), (0.16, 0), (0.14, 0.04), (0.025, 0.08), (0.02, 1.8), (0.035, 1.84), (0, 1.9)], (-3.9, HW1 - 0.25, 0), M["ebony"], hl, 14)
-lathe("Hall_HatStand_Hat", [(0, 0), (0.15, 0), (0.15, 0.012), (0.09, 0.02), (0.088, 0.16), (0, 0.17)], (-3.86, HW1 - 0.22, 1.74), M["coat"], hl, 20)
 # a gas sconce, turned low
 lathe("Hall_Sconce", [(0, 0), (0.04, 0), (0.07, 0.08), (0.06, 0.15), (0, 0.16)], (-3.1, HW0 + 0.12, 2.05), M["lamp_glass"], hl, 12)
 rod("Hall_Sconce_Arm", (-3.1, HW0, 2.0), (-3.1, HW0 + 0.12, 2.05), 0.01, M["brass"], hl)
@@ -890,6 +932,17 @@ window_figure("Sil_OldMan", "old", FE, am - 0.24, r[2] - 0.62, 1, r, stc)     # 
 r = win_rect(4, 1, 0); am = (r[0] + r[1]) / 2
 window_figure("Sil_Pacer", "man", FE, am, r[2] - 0.4, 1, r, stc, hat=False)
 
+# a few of the dark windows, where someone gets up, lights a lamp, and some while later puts it out
+# again: a lit pane laid just over the dark one (unbaked; the viewer shows and hides it)
+live_lit = mat("window_lit_live", 0.97, "GLOW")
+for k, nm in enumerate(["House_2_W10", "House_4_W02", "House_5_W11", "House_1_W21", "House_3_W20", "House_6_W00", "House_2_W02"]):
+    pane = bpy.data.objects.get(nm + "_Pane")
+    if pane is None or pane.data.materials[0] != M["pane"]:
+        continue
+    bb_ = [pane.matrix_world @ Vector(v) for v in pane.bound_box]
+    y0_, y1_ = min(v.y for v in bb_), max(v.y for v in bb_)
+    z0_, z1_ = min(v.z for v in bb_), max(v.z for v in bb_)
+    lp = box(f"StreetLit_{k}", (FX - 0.034, y0_, z0_), (FX - 0.031, y1_, z1_), live_lit, C["People"])
 SHOP, PASSAGE = 3, 4
 for hi, (a0, a1, top) in enumerate(houses):
     nm = f"House_{hi}"

@@ -12,12 +12,14 @@ import { b } from '../engine/coords.js';
 // Where one can stand (or sit), what one looks at, and the few words shown at the top.
 // sit: true places are seats: one walks to `stand` at standing height, turns round, and sits.
 const STATIONS = [
+  { slug: 'entry', label: 'The Study', pos: [1.55, -1.95, 1.62], at: [6.4, 5.2, 1.35], fov: 62,
+    caption: 'The sitting-room, a quarter past four in the morning. Press whatever interests you.' },
   { slug: 'study', label: 'The Study', pos: [3.2, -1.9, 1.95], at: [3.2, 5.2, 1.8], fov: 58,
     caption: 'The sitting-room, a quarter past four in the morning. Press whatever interests you.' },
   { slug: 'chair', label: 'The Chair', short: 'Chair', pos: [1.04, 3.52, 1.22], at: [3.46, 1.83, 0.95], fov: 60, sit: true, stand: [1.57, 3.15],
     caption: 'His chair, by the fire, turned to the room. Here, presently, a game of word association: say the first word that comes.' },
-  { slug: 'desk', label: 'The Desk', short: 'Conclusion', pos: [5.08, 1.45, 1.22], at: [5.5, 1.45, 0.8], fov: 50, desk: true,
-    caption: 'An unstamped letter on the desk. Press it to read.' },
+  { slug: 'desk', label: 'The Desk', short: 'Conclusion', pos: [5.24, 0.5, 1.22], at: [5.76, 0.5, 0.8], fov: 54, desk: true,
+    caption: 'Under the books and the papers, an unstamped letter. Press it to read.' },
   { slug: 'box', label: 'The Clues', short: 'Clues', pos: [3.22, 0.82, 1.6], at: [3.22, 1.72, 0.64], fov: 50,
     caption: 'The clues: the box, six figures on its dial, and the note left with it. Look closely.' },
   { slug: 'mantel', label: 'The Mantel', pos: [3.32, 2.78, 1.72], at: [3.32, 4.78, 1.56], fov: 56,
@@ -42,17 +44,15 @@ const STATIONS = [
     caption: 'On the settee, facing the fire: Bach, in D minor.' },
   { slug: 'backwindow', label: 'The Side Window', pos: [4.62, -1.8, 1.78], at: [3.9, -14.0, -1.4], fov: 60,
     caption: 'The mews by moonlight. A cat on the scullery roof keeps watch.' },
-  { slug: 'portraits', label: 'The Portraits', pos: [5.72, -0.55, 2.2], at: [5.72, -2.6, 2.36], fov: 46,
+  { slug: 'portraits', label: 'The Portraits', pos: [5.72, -0.85, 2.2], at: [5.72, -2.6, 2.36], fov: 46,
     caption: 'Gordon and Beecher: framed by the doctor, ignored by the detective.' },
   { slug: 'corner', label: 'The Corner Window', pos: [5.45, -1.75, 1.62], at: [18.0, -4.6, -0.6], fov: 58,
     caption: 'Down Baker Street, toward the park. Not a cab in sight at this hour.' },
-  { slug: 'sideboard', label: 'The Sideboard', pos: [4.3, -0.25, 1.75], at: [6.4, -0.25, 1.6], fov: 56,
-    caption: 'The gasogene and the tantalus, under the Gloria Scott.' },
   { slug: 'devilsfoot', label: 'The Root', pos: [1.1, 4.45, 2.2], at: [0.6, 5.2, 2.55], fov: 40,
     caption: 'The Devil’s-foot root, pressed and framed. A souvenir of Cornwall.' },
   { slug: 'dancing', label: 'The Dancing Men', pos: [5.8, 3.95, 2.05], at: [5.8, 5.2, 2.1], fov: 34,
     caption: 'The dancing men. Not, whatever the police say, a child’s drawing.' },
-  { slug: 'woman', label: 'The Photograph', pos: [5.08, 1.45, 1.22], at: [5.95, 1.71, 0.88], fov: 40,
+  { slug: 'woman', label: 'The Photograph', pos: [5.24, 0.5, 1.22], at: [6.2, 0.67, 0.88], fov: 40,
     caption: 'Her photograph, where he can see it. Always the woman.' },
   { slug: 'hall', label: 'The Hall', pos: [-0.75, 0.55, 1.62], at: [-4.6, 0.5, 1.25], fov: 56,
     caption: 'The hall, and at the end of it the dining room, candles lit.' },
@@ -65,9 +65,10 @@ const STATIONS = [
 // that goes straight through them to the street outside.
 const HOTSPOTS = [
   ['chair', [0.35, 2.85, 0], [1.7, 4.25, 1.5]], ['chair', [0.88, 2.52, 0], [1.34, 2.96, 1.05]],
-  ['desk', [5.28, 0.8, 0], [6.02, 2.1, 0.97]], ['desk', [4.78, 1.18, 0], [5.36, 1.72, 1.12]],
-  ['letter', [5.34, 1.33, 0.78], [5.66, 1.57, 0.83]],
-  ['woman', [5.88, 1.6, 0.79], [6.04, 1.8, 0.97]],
+  ['desk', [5.45, -0.45, 0], [6.4, 1.45, 1.4]], ['desk', [4.94, 0.22, 0], [5.52, 0.78, 1.12]],
+  ['desk', [6.3, 0.05, 1.68], [6.4, 0.95, 2.38]],
+  ['letter', [5.6, 0.39, 0.78], [5.92, 0.61, 0.83]],
+  ['woman', [6.14, 0.58, 0.79], [6.3, 0.76, 0.97]],
   ['box', [2.35, 1.18, 0], [4.05, 2.12, 0.86]],
   ['mantel', [2.0, 4.1, 0], [4.45, 5.2, 2.35]],
   ['window', [6.1, 2.1, 0.6], [6.6, 3.7, 5.8], true], ['window', [6.15, 1.6, 0], [6.4, 4.45, 6.0]],
@@ -85,7 +86,6 @@ const HOTSPOTS = [
   ['settee', [3.3, -2.6, 0], [5.3, -1.7, 1.3]], ['backwindow', [3.65, -2.8, 0.75], [4.95, -2.45, 4.95], true],
   ['backwindow', [3.1, -2.6, 1.3], [5.45, -2.38, 5.3]],
   ['portraits', [5.25, -2.6, 2.1], [6.2, -2.5, 2.62]],
-  ['sideboard', [5.82, -1.0, 0], [6.4, 0.5, 1.45]], ['sideboard', [6.3, -0.7, 1.55], [6.4, 0.22, 2.27]],
   ['corner', [6.1, -2.35, 0.75], [6.6, -1.15, 4.95], true], ['corner', [6.15, -2.55, 0], [6.4, -1.0, 5.4]],
 ].map(([slug, mn, mx, pass = false]) => {
   const p = b(...mn), q = b(...mx);
@@ -98,17 +98,17 @@ const HOTSPOTS = [
 const OBSTACLES = [
   { rect: [2.15, 0.98, 4.25, 2.32] },    // the centre table, with the box on it
   { rect: [0.3, 2.85, 1.72, 4.3] },      // the wingback, by the fire
-  { rect: [0.84, 2.46, 1.38, 3.0] },     // its side table and reading lamp
+  { rect: [0.84, 2.46, 1.38, 3.0] },     // its side table
   { rect: [0.3, 1.35, 0.68, 2.58] },     // the cabinet under the moor
   { rect: [3.3, -2.6, 5.3, -1.65] },     // the settee
   { rect: [0.0, -2.4, 0.95, -0.7] },     // the chemistry table
   { rect: [-0.3, -2.7, 0.3, 0.12] },     // the west wall, either side of the hall door
   { rect: [-0.3, 0.88, 0.3, 5.3] },
-  { rect: [5.75, -1.05, 6.5, 0.6] },     // the sideboard, between the two east windows
+  { rect: [5.38, -0.5, 6.5, 1.58] },    // the desk, between the two east windows
+  { rect: [5.3, -2.6, 5.92, -1.95] },    // the little table at the settee's end
   { rect: [-0.6, -2.95, 1.22, -2.4] },    // the south wall, either side of the door to the landing
   { rect: [1.78, -2.95, 6.7, -2.4] },
   { rect: [-2.62, 1.02, -1.38, 1.5] },   // the hall table
-  { rect: [-4.2, 0.95, -3.6, 1.5] },     // the hat-stand
 ];
 const FLOOR = [[0.3, -2.3, 6.1, 4.85], [-0.4, 0.12, 0.4, 0.88], [-4.35, -0.2, -0.25, 1.3], [1.1, -2.75, 1.9, -2.2], [0.45, -4.25, 2.65, -2.7]];
 
@@ -137,15 +137,14 @@ export default {
   name: 'The Detective’s Study',
   glb: 'study.glb',
   stations: STATIONS,
-  start: 'violin',                         // one walks in and sits on the settee, the violin playing
-  // the way in: on the landing, facing the study door; it swings open, one walks in, it swings to
-  entrance: { door: 'StudyDoor', pos: [1.5, -3.95, 1.62], at: [1.5, 0.0, 1.45], fov: 60, open: 1.45,
-    openAt: 1100, walkAt: 2200, closeAfterY: -1.2, obstacles: [{ rect: [0.7, -2.62, 1.15, -1.3] }] },
+  start: 'entry',                          // just inside the shut door, looking across to the far corner
   // the quick places, slid out in a stack on the right
   anchors: ['chair', 'box', 'chemistry', 'desk'],
   hotspots: HOTSPOTS,
   obstacles: OBSTACLES,
   figures: FIGURES,
+  // dark windows across the street where, now and then, someone lights a lamp, and later puts it out
+  streetLights: { prefix: 'StreetLit_', every: 20, stay: 20, jitter: 6 },
   floor: FLOOR,
   movables: ['Violin', 'BoxLamp', 'StudyDoor'],
   // a candle on a tall stick by the box, lit when one comes to look at the clues (its light drawn live)
@@ -158,9 +157,9 @@ export default {
   // the moon low in the south-west (its direction from the room, three.js axes)
   ink: { exposure: 1.25, gamma: 1.05, outdoorExposure: 1.7, outdoorGamma: 1.7, fogNear: 10, fogFar: 120, fogMax: 0.22, fogMin: 0.0,
     firePos: [3.2, 0.4, -4.83], fireFlicker: 0.1,
-    // what the books are lit by (three.js axes, strength): the piano lamp, the chair's reading lamp,
-    // the cabinet lamp, and the fire (last: it wavers)
-    bookLight0: [5.85, 1.45, -4.3, 0.9], bookLight1: [1.11, 0.91, -2.74, 1.1], bookLight2: [0.26, 1.4, -1.95, 0.6],
+    // what the books are lit by (three.js axes, strength): the piano lamp, the desk lamp (too far off
+    // to matter much), the cabinet lamp, and the fire (last: it wavers)
+    bookLight0: [5.85, 1.45, -4.3, 0.9], bookLight1: [6.16, 1.3, -1.22, 0.15], bookLight2: [0.26, 1.4, -1.95, 0.6],
     bookLight3: [3.2, 0.5, -4.55, 0.65],
     unlitLight: 0.36, propLight: 0.62, skyZenith: 0.12, skyHorizon: 0.36, moonGlow: 0.6, moonDir: [-0.224, 0.419, 0.88] },
   portal: {
