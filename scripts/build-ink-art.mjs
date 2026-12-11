@@ -101,6 +101,14 @@ const NOTE_LINES = [
   'Query: why was the clock stopped?',
 ];
 function noteSvg() {
+  const s0 = seed;
+  const out = noteBody();
+  // leave the random sequence where the old zigzag note left it, so the pictures drawn after it are unchanged
+  seed = s0;
+  for (let i = 0; i < 9; i++) { let x = 50; const end = i === 8 ? 220 : r(380, 450); while (x < end) { x += r(6, 14); r(3, 9); rnd(); } }
+  return out;
+}
+function noteBody() {
   const W = 500, H = 560;
   const font = "'Snell Roundhand', 'Savoye LET', 'Apple Chancery', cursive";
   const t = (x, y, str, size, rot = 0, extra = '') =>
