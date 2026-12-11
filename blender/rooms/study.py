@@ -491,13 +491,19 @@ DZ0 = 0.8                                           # the top of the desk
 
 # The letter on the desk (the way into the game), in the clear space in front of the chair.
 LETTER = (5.76, 0.5)          # centre, world x/y; 0.297 long (+x, away from the seat) x 0.21 wide
-gl = box("GameLetter", (LETTER[0] - 0.1485, LETTER[1] - 0.105, DZ0), (LETTER[0] + 0.1485, LETTER[1] + 0.105, DZ0 + 0.0015), M["paper"], dk)
+# two plain sheets under it, a little askew, the same tone as the page
+LZ = DZ0 + 0.0027
+for i, (dx, dy, r) in enumerate([(0.018, -0.022, 0.13), (-0.012, 0.016, -0.09)]):
+    us = box(f"Paper_UnderLetter_{i}", (LETTER[0] + dx - 0.1485, LETTER[1] + dy - 0.105, DZ0 + 0.0013 * i),
+             (LETTER[0] + dx + 0.1485, LETTER[1] + dy + 0.105, DZ0 + 0.0013 * i + 0.0012), M["paper"], C["09_Props"])
+    turn(us, (0, 0, r))
+gl = box("GameLetter", (LETTER[0] - 0.1485, LETTER[1] - 0.105, LZ), (LETTER[0] + 0.1485, LETTER[1] + 0.105, LZ + 0.0015), M["paper"], dk)
 gl["atlas_rot"] = 1          # read from the chair: the top of the page points away (+x)
 face_material(gl, M["letter"], FACE_UP)
 # a candle under a glass hurricane shade at the back, and an oil lamp at the far corner
 hurricane_candle("Desk_Candle", (6.22, 0.12, DZ0), dk, 12)
-table_lamp("Desk_Lamp", (6.16, 1.22, DZ0), dk, 30, scale=0.85)
-empty("GAME_LETTER", (LETTER[0], LETTER[1], DZ0 + 0.0016), dk)["size"] = [0.297, 0.21]
+table_lamp("Desk_Lamp", (6.16, 1.22, DZ0), dk, 50, scale=0.85)
+empty("GAME_LETTER", (LETTER[0], LETTER[1], LZ + 0.0016), dk)["size"] = [0.297, 0.21]
 
 def sheet(name, x, y, z, rot, tilt=0.0):
     o = box(name, (x - 0.105, y - 0.1485, z), (x + 0.105, y + 0.1485, z + 0.0015), M["note"], C["09_Props"])
@@ -1018,6 +1024,7 @@ world_light(0.006)
 area_light("Window_Sky", (W - 0.05, 2.9, 3.1), (-1, 0, 0), 5, 1.3, 4.6)
 area_light("WindowE2_Sky", (W - 0.05, (EY0 + EY1) / 2, 2.6), (-1, 0, 0), 3, 0.9, 3.4)
 area_light("WindowS_Sky", ((SX0 + SX1) / 2, S + 0.05, 2.6), (0, 1, 0), 4, 1.1, 3.4)
+area_light("Desk_Fill", (5.85, 0.45, 2.3), (0, 0, -1), 14, 0.9, 1.9)      # the lamp's light spread over the desk top
 area_light("Room_Fill", (3.2, 1.0, H - 0.3), (0, 0, -1), 3, 5.0, 5.0)
 area_light("Room_Fill_S", (3.2, -1.6, H - 0.3), (0, 0, -1), 2, 4.0, 4.0)
 

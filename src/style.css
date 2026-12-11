@@ -124,18 +124,3 @@ body.diving #tip { display: none; }
 body.diving #hint { display: none; }
 body.in-game #view { visibility: hidden; }
 
-/* ---------------------------------------------------------------- a blink: the quick places */
-/* Two lids, ink-dark, their edges curved like an eyelid's (the upper deeper than the lower), meet a
-   little below the middle, hold, and part again on the new place. */
-#lids { position: fixed; inset: 0; z-index: 3; pointer-events: none; overflow: hidden; }
-#lids .lid {
-  position: absolute; left: -25%; width: 150%; height: 75%; background: var(--ink);
-  transition: transform 0.34s cubic-bezier(0.55, 0, 0.75, 0.3);
-}
-#lids .upper { top: 0; border-radius: 0 0 50% 50% / 0 0 100% 100%; transform: translateY(-104%); box-shadow: 0 6px 0 -2px rgba(29, 25, 21, 0.55); }
-#lids .lower { bottom: 0; height: 45%; border-radius: 50% 50% 0 0 / 70% 70% 0 0; transform: translateY(104%); }
-#lids.shut .upper { transform: translateY(-2%); }
-#lids.shut .lower { transform: translateY(14%); }
-#lids.shut { pointer-events: auto; }
-#lids.opening .lid { transition: transform 0.52s cubic-bezier(0.2, 0.6, 0.35, 1); }
-@media (prefers-reduced-motion: reduce) { #lids .lid { transition-duration: 0.12s !important; } }

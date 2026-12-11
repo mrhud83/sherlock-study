@@ -273,31 +273,6 @@ export async function start(room) {
     if (i !== undefined && (i !== current || walk)) goTo(i);
   }
 
-  // ---- the quick places: one shuts one's eyes and opens them there. Two lids, their edges curved
-  // like an eyelid's, close over the drawing; behind them one is moved; they open on the new place.
-  const lids = document.createElement('div');
-  lids.id = 'lids';
-  lids.innerHTML = '<div class="lid upper"></div><div class="lid lower"></div>';
-  document.body.append(lids);
-  let blinking = false;
-  const wait = (ms) => new Promise((r) => setTimeout(r, ms));
-  async function blinkTo(slug) {
-    const i = bySlug[slug];
-    if (blinking || i === undefined || portal?.busy || (i === current && !walk)) return;
-    blinking = true;
-    entering = false;
-    lids.className = 'shut';
-    await wait(340);
-    if (perf?.active) { leaving = true; await perf.stop(); leaving = false; }
-    walk = null; intro = null;
-    inertia.yaw = inertia.pitch = 0;
-    goTo(i, { instant: true });
-    await wait(260);                                       // a beat with the eyes shut
-    lids.className = 'opening';
-    await wait(520);
-    lids.className = '';
-    blinking = false;
-  }
 
   // ---------------------------------------------------------------- input: looking
   // Drag to look (with a little momentum when you let go); scroll to zoom on a desktop. There is no
@@ -362,7 +337,7 @@ export async function start(room) {
   addEventListener('keydown', (e) => {
     if (portal?.busy) return;
     const n = Number(e.key);
-    if (n >= 1 && n <= Math.min(9, anchors.length)) blinkTo(anchors[n - 1]);
+    if (n >= 1 && n <= Math.min(9, anchors.length)) goToSlug(anchors[n - 1]);
   });
 
   // hovering with a mouse: say what a press would do
@@ -392,7 +367,7 @@ export async function start(room) {
   const roam = createRoam({ floor: room.floor ?? [room.bounds], obstacles: room.obstacles, eye: room.eye });
   const controls = createControls({
     anchors: anchors.map((slug) => ({ slug, label: STATIONS[bySlug[slug]].short ?? STATIONS[bySlug[slug]].label })),
-    onAnchor: (slug) => blinkTo(slug),
+    onAnchor: (slug) => goToSlug(slug),
     onStart: () => ui.hideHint(),
   });
 

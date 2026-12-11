@@ -181,9 +181,8 @@ Each material carries `ink_albedo` (paper 1 … ink 0) and `ink_pattern`, a patt
   your gaze. A second finger can look about at the same time. The dial turns and steps sideways gently. On a desktop, W A S D
   walk, the arrow keys or Q and E turn, and the mouse looks. While you walk, the quick places (Chair, Clues,
   Chemistry, Conclusion) slide out in a right-justified stack at the right and slide back a few seconds after
-  you stop; on a desktop they also come out, and stay, while the mouse is down near them. Pressing one is a
-  blink rather than a walk: two lids with curved edges close over the drawing, you are moved, and they open on
-  the new place.
+  you stop; on a desktop they also come out, and stay, while the mouse is down near them. Pressing one walks
+  you there.
 - **Looking around:** drag to look all the way round; let go mid-drag and the view carries on a little and
   slows. Scroll to zoom on a desktop; there is no pinch on a touch screen, where a second finger on the
   drawing is ignored so it never fights the turning. The camera holds still when idle, so the strokes do too.
