@@ -29,6 +29,7 @@ const FRAME_ASPECT = 9 / 16;           // stations are composed for portrait
 const MAX_HFOV = 96;
 const PITCH_LIMIT = THREE.MathUtils.degToRad(80);
 const TAP_PX = 7, TAP_MS = 450;
+const THINK_PITCH = 0.4;               // radians the gaze lifts while one sits thinking (the word game)
 
 export async function start(room) {
   const BASE = import.meta.env.BASE_URL;
@@ -217,7 +218,7 @@ export async function start(room) {
   // ---------------------------------------------------------------- the word game (in the chair)
   // Sitting down, one reads the caption while the game loads; then the caption fades, the lamps go
   // out (the fire burns on), and the words rise. While it is played one cannot walk off: the X ends it.
-  let words = null, wordsLoading = null, lightsWant = 0;
+  let words = null, wordsLoading = null, lightsWant = 0, thinkUp = 0;   // thinkUp: 0..1, the gaze lifted to think
   const wordsLocked = () => !!words?.playing;
   function startWords() {
     const at = current;
@@ -555,6 +556,8 @@ export async function start(room) {
     // the lamps going out for the word game, and coming back on
     inkParams.dim.value += (lightsWant - inkParams.dim.value) * (1 - Math.exp(-dt / (lightsWant ? 0.7 : 0.9)));
     if (Math.abs(inkParams.dim.value - lightsWant) < 0.002) inkParams.dim.value = lightsWant;
+    // while thinking, the eyes lift toward the ceiling, slowly, and come down again after
+    thinkUp += (lightsWant - thinkUp) * (1 - Math.exp(-dt / 1.1));
     words?.update(dt);
     figures.update(now / 1000);
     updateStreet(now / 1000);
@@ -568,7 +571,7 @@ export async function start(room) {
     drift.yaw *= fd; drift.pitch *= fd; drift.pos.multiplyScalar(fd);
     // no idle sway: a still camera keeps the pen strokes still
     camera.position.copy(view.pos).add(drift.pos);
-    camera.rotation.set(view.pitch + look.pitch + drift.pitch, view.yaw + look.yaw + drift.yaw, 0, 'YXZ');
+    camera.rotation.set(view.pitch + look.pitch + drift.pitch + THINK_PITCH * thinkUp, view.yaw + look.yaw + drift.yaw, 0, 'YXZ');
     camera.fov = view.raw ? view.fov : fovFor(view.fov, look.zoom);
     camera.updateProjectionMatrix();
     camera.updateMatrixWorld();
