@@ -74,21 +74,54 @@ const rugTile = svg(256, 256,
     .map(([x, y]) => `<g transform="translate(${x},${y})">${sprig}</g>`).join(''));
 
 // ------------------------------------------------------------------ handwritten note (decal)
+// A sheet of small copperplate: a date, a page of notes in a close hand, a word or two struck out,
+// a signature. Drawn small, so that across the room it reads as writing, not as zigzags.
+const NOTE_LINES = [
+  'Mud upon the left boot, of a reddish tint, not',
+  'found in town nearer than the Brixton road. The',
+  'right boot clean. He came, then, by cab, and',
+  'walked the last of it, and in some hurry.',
+  'The cuff frayed at the wrist: a clerk, or one',
+  'who writes a great deal. Ink on the second',
+  'finger, violet, of the kind sold in Holborn.',
+  'Asked the hour twice, and did not wait for',
+  'an answer. Watch-chain, but no watch. Pawned?',
+  'Enquire at Jabez Wilson. The letter in his',
+  'pocket had been opened and resealed with a',
+  'different wax: the first was red, this brown.',
+  'Tobacco: ash of a coarse shag, not his own.',
+  'The window at the back left unfastened,',
+  'or so the maid says. She is lying about',
+  'the hour, though perhaps not about the rest.',
+  'Three facts, then, and a fourth that will not',
+  'sit with them. Find where it does belong,',
+  'and the rest will follow. Wire to Lestrade:',
+  'nothing to the papers until Thursday next.',
+  'Query: who keeps the key to the cellar?',
+  'Query: why was the clock stopped?',
+];
 function noteSvg() {
-  let s = '';
-  for (let i = 0; i < 9; i++) {
-    const y = 90 + i * 44;
-    let x = 50, d = `M${x},${f(y)}`;
-    const end = i === 8 ? 220 : r(380, 450);
-    while (x < end) {
-      const step = r(6, 14);
-      x += step;
-      d += ` L${f(x)},${f(y + Math.sin(x * 0.35) * r(3, 9) - (rnd() < 0.15 ? 12 : 0))}`;
+  const W = 500, H = 560;
+  const font = "'Snell Roundhand', 'Savoye LET', 'Apple Chancery', cursive";
+  const t = (x, y, str, size, rot = 0, extra = '') =>
+    `<text x="${f(x)}" y="${f(y)}" font-family="${font}" font-size="${size}" fill="#000" stroke="#000" stroke-width="0.45"` +
+    ` transform="rotate(${rot.toFixed(2)} ${f(x)} ${f(y)})"${extra}>${str}</text>`;
+  let s = t(W - 44, 46, 'Baker St., Tuesday', 16, -0.6, ' text-anchor="end"');
+  const top = 82, lh = 19.2;
+  NOTE_LINES.forEach((line, i) => {
+    const y = top + i * lh;
+    const x = 40 + r(0, 6) + (i === 0 || i === 16 ? 18 : 0);
+    s += t(x, y, line, 15.5, r(-0.7, 0.5));
+    // a word struck out, here and there
+    if (rnd() < 0.18) {
+      const x0 = x + r(40, 260), w = r(26, 60);
+      s += `<path d="M${f(x0)},${f(y - 4)} L${f(x0 + w)},${f(y - 5.5)}" stroke="#000" stroke-width="1.3"/>`;
     }
-    s += `<path d="${d}" fill="none" stroke="#000" stroke-width="3" stroke-linejoin="round"/>`;
-  }
-  s += `<path d="M330,500 C350,470 380,470 400,500 C410,515 430,515 440,495" fill="none" stroke="#000" stroke-width="3"/>`;
-  return svg(500, 560, s);
+  });
+  const yEnd = top + NOTE_LINES.length * lh + 22;
+  s += t(W - 150, yEnd, 'S. H.', 22, -3);
+  s += `<path d="M${W - 158},${f(yEnd + 7)} C${W - 120},${f(yEnd + 14)} ${W - 90},${f(yEnd + 2)} ${W - 64},${f(yEnd + 9)}" fill="none" stroke="#000" stroke-width="1.4"/>`;
+  return svg(W, H, s);
 }
 
 // ------------------------------------------------------------------ bare tree picture (640x480)

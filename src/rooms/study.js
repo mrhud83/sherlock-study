@@ -13,21 +13,23 @@ import { b } from '../engine/coords.js';
 // sit: true places are seats: one walks to `stand` at standing height, turns round, and sits.
 const STATIONS = [
   { slug: 'entry', label: 'The Study', pos: [1.55, -1.95, 1.62], at: [6.4, 5.2, 1.35], fov: 62,
-    caption: 'The sitting-room, a quarter past four in the morning. Press whatever interests you.' },
+    // on a phone (portrait), further left: the whole fireplace, and a little of the window
+    portrait: { at: [4.56, 4.37, 1.3], fov: 66 },
+    caption: 'Sherlock’s study. A quarter past 8 in the evening.' },
   { slug: 'study', label: 'The Study', pos: [3.2, -1.9, 1.95], at: [3.2, 5.2, 1.8], fov: 58,
-    caption: 'The sitting-room, a quarter past four in the morning. Press whatever interests you.' },
+    caption: 'Sherlock’s study. A quarter past 8 in the evening.' },
   { slug: 'chair', label: 'The Chair', short: 'Chair', pos: [1.04, 3.52, 1.22], at: [3.46, 1.83, 0.95], fov: 60, sit: true, stand: [1.57, 3.15],
-    caption: 'His chair, by the fire, turned to the room. Here, presently, a game of word association: say the first word that comes.' },
+    caption: 'Connect three words, while you can.' },
   { slug: 'desk', label: 'The Desk', short: 'Conclusion', pos: [5.24, 0.5, 1.22], at: [5.76, 0.5, 0.8], fov: 54, desk: true,
-    caption: 'Under the books and the papers, an unstamped letter. Press it to read.' },
+    caption: 'Write your theory of the case for the world to behold.' },
   { slug: 'box', label: 'The Clues', short: 'Clues', pos: [3.22, 0.82, 1.6], at: [3.22, 1.72, 0.64], fov: 50,
     caption: 'The clues: the box, six figures on its dial, and the note left with it. Look closely.' },
   { slug: 'mantel', label: 'The Mantel', pos: [3.32, 2.78, 1.72], at: [3.32, 4.78, 1.56], fov: 56,
-    caption: 'The Falls at Reichenbach, over the fire. He does not speak of them.' },
+    caption: 'The Falls at Reichenbach, over the fire. Best not spoken of.' },
   { slug: 'window', label: 'The Window', pos: [6.02, 3.25, 1.5], at: [20.4, 3.0, -1.0], fov: 58,
-    caption: 'Baker Street, after four. Across the way, some are still up.' },
+    caption: 'Baker Street, after eight. Across the way, the lamps are coming on.' },
   { slug: 'monographs', label: 'The Monographs', pos: [1.95, 4.05, 1.55], at: [1.52, 5.2, 1.42], fov: 46,
-    caption: 'His monographs: on tobacco ash, and the index, Vampires to Vipers.' },
+    caption: 'Your monographs: on tobacco ash, and the index, Vampires to Vipers.' },
   { slug: 'reference', label: 'The Reference Shelf', pos: [4.88, 3.85, 1.55], at: [4.88, 5.2, 1.42], fov: 46,
     caption: 'Bradshaw, for the trains. The Giant Rat of Sumatra, for another day.' },
   { slug: 'door', label: 'The Door', pos: [1.75, 0.3, 1.65], at: [1.55, -2.6, 1.5], fov: 58,
@@ -45,15 +47,15 @@ const STATIONS = [
   { slug: 'backwindow', label: 'The Side Window', pos: [4.62, -1.8, 1.78], at: [3.9, -14.0, -1.4], fov: 60,
     caption: 'The mews by moonlight. A cat on the scullery roof keeps watch.' },
   { slug: 'portraits', label: 'The Portraits', pos: [5.72, -0.85, 2.2], at: [5.72, -2.6, 2.36], fov: 46,
-    caption: 'Gordon and Beecher: framed by the doctor, ignored by the detective.' },
+    caption: 'Gordon and Beecher, framed by the doctor. You never look at them.' },
   { slug: 'corner', label: 'The Corner Window', pos: [5.45, -1.75, 1.62], at: [18.0, -4.6, -0.6], fov: 58,
-    caption: 'Down Baker Street, toward the park. Not a cab in sight at this hour.' },
+    caption: 'Down Baker Street, toward the park. The fog is coming in.' },
   { slug: 'devilsfoot', label: 'The Root', pos: [1.1, 4.45, 2.2], at: [0.6, 5.2, 2.55], fov: 40,
     caption: 'The Devil’s-foot root, pressed and framed. A souvenir of Cornwall.' },
   { slug: 'dancing', label: 'The Dancing Men', pos: [5.8, 3.95, 2.05], at: [5.8, 5.2, 2.1], fov: 34,
     caption: 'The dancing men. Not, whatever the police say, a child’s drawing.' },
   { slug: 'woman', label: 'The Photograph', pos: [5.24, 0.5, 1.22], at: [6.2, 0.67, 0.88], fov: 40,
-    caption: 'Her photograph, where he can see it. Always the woman.' },
+    caption: 'Her photograph, where you can see it. Always the woman.' },
   { slug: 'hall', label: 'The Hall', pos: [-0.75, 0.55, 1.62], at: [-4.6, 0.5, 1.25], fov: 56,
     caption: 'The hall, and at the end of it the dining room, candles lit.' },
   { slug: 'dining', label: 'The Dining Room', pos: [-4.0, 0.55, 1.62], at: [-7.4, 0.55, 0.85], fov: 58,
@@ -149,10 +151,23 @@ export default {
   movables: ['Violin', 'BoxLamp', 'StudyDoor'],
   // a candle on a tall stick by the box, lit when one comes to look at the clues (its light drawn live)
   lamps: [{ station: 'box', flame: 'BoxLamp_Flame', power: 0.42 }],
+  // the word game, in the chair by the fire: five sets of three words that belong together, and a few
+  // words that belong with nothing (src/engine/wordgame.js)
+  wordGame: {
+    station: 'chair',
+    sets: [
+      { name: 'the fire', words: ['ember', 'kindling', 'ash'] },
+      { name: 'poison', words: ['arsenic', 'vial', 'dose'] },
+      { name: 'the sea', words: ['mast', 'anchor', 'tide'] },
+      { name: 'the violin', words: ['bow', 'string', 'rosin'] },
+      { name: 'the clock', words: ['pendulum', 'chime', 'hour'] },
+    ],
+    decoys: ['glove', 'umbrella', 'raven', 'ledger', 'spectacles', 'thimble', 'cobweb', 'bonnet', 'satchel', 'pigeon', 'button', 'turnip'],
+  },
   performance: { hotspot: 'violin', station: 'violin', instrument: 'Violin', bow: 'Violin_Bow', audio: 'audio/violin.mp3' },
   eye: 1.62,
-  // a slow, small glance left and right on first arrival
-  intro: { delay: 1200, duration: 7000, amplitude: 0.26 },
+  // on first arrival, a slow look round: a small clockwise circle out from the view and back to it
+  intro: { delay: 1200, duration: 8000, yaw: 0.24, pitch: 0.11 },
   // night: deep shadow indoors with lit pools kept bright; outside darker still, a little mist, and
   // the moon low in the south-west (its direction from the room, three.js axes)
   ink: { exposure: 1.25, gamma: 1.05, outdoorExposure: 1.7, outdoorGamma: 1.7, fogNear: 10, fogFar: 120, fogMax: 0.22, fogMin: 0.0,

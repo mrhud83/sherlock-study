@@ -18,6 +18,7 @@ import {
   time, mrt, output, normalView, packNormalToRGB, unpackRGBToNormal, pass, screenUV, screenSize,
   perspectiveDepthToViewZ, cameraNear, cameraFar, hash, length, log2, exp2,
   modelWorldMatrix, modelWorldMatrixInverse, cameraPosition, mod, normalize, asin, atan, positionView,
+  uniformArray,
 } from 'three/tsl';
 
 export const PAT = {
@@ -52,7 +53,15 @@ export const inkParams = {
   // in a shelved alcove is too even to model rows of spines
   bookLight0: uniform(new THREE.Vector4(0, -100, 0, 0)), bookLight1: uniform(new THREE.Vector4(0, -100, 0, 0)),
   bookLight2: uniform(new THREE.Vector4(0, -100, 0, 0)), bookLight3: uniform(new THREE.Vector4(0, -100, 0, 0)),
+  // the lamps put out (0 lit .. 1 out): indoors only the fire is left to light the room; out of
+  // doors nothing changes
+  dim: uniform(0),
 };
+
+// Bubbles of glass floating in front of the drawing (the word game): each bends what is behind it
+// like a lens. xy: centre (0..1 across and down the screen), z: radius in CSS pixels, w: strength.
+export const BUBBLES = 24;
+export const bubbleWarp = uniformArray(Array.from({ length: BUBBLES }, () => new THREE.Vector4(0, 0, 0, 0)), 'vec4');
 
 // ----------------------------------------------------------------------------- pen strokes
 // hash() takes an unsigned seed, so keep the inputs positive
@@ -148,13 +157,18 @@ export function createInkMaterial({ lightmap, lightScale = 1, patterns, decals, 
     // (it drifts smoothly and slowly, never jumping with the flames' frames)
     const ft_ = time.mul(FPS * 0.45);
     const fireWave = sin(ft_.mul(2.93)).mul(0.5).add(sin(ft_.mul(1.71).add(1.1)).mul(0.3)).add(sin(ft_.mul(5.37).add(2.3)).mul(0.2));
-    const fireMod = fireWave.mul(fireNear).mul(fireFace).mul(inkParams.fireFlicker).mul(ink.w).add(1.0);
-    const light = (lightmap ? texture(lightmap, uv(1)).x.mul(lightScale) : float(lightScale)).mul(fireMod);
+    const dimIn = inkParams.dim.mul(ink.w);                   // lamps out (indoors only)
+    const fireMod = fireWave.mul(fireNear).mul(fireFace).mul(inkParams.fireFlicker).mul(dimIn.mul(1.5).add(1)).mul(ink.w).add(1.0);
+    const light0 = (lightmap ? texture(lightmap, uv(1)).x.mul(lightScale) : float(lightScale)).mul(fireMod);
+    // with the lamps out, what is left is the part of the light the fire gave: strong on the hearth and
+    // what faces it, falling away across the room (the bake's own shadows are kept)
+    const fireShare = float(1.3).div(dot(toFire, toFire).mul(0.7).add(1.0)).min(1).mul(fireFace.mul(0.75).add(0.25));
+    const light = mix(light0, light0.mul(fireShare).mul(fireWave.mul(0.12).add(1)), dimIn);
     // the live candle: falls off with distance, wraps a little round the form, indoors only
     const toLamp = inkParams.lampPos.sub(positionWorld);
     const lampD2 = dot(toLamp, toLamp);
     const lampLam = dot(normalWorld, normalize(toLamp)).mul(0.8).add(0.2).max(0);
-    const lampAdd = inkParams.lampPower.mul(lampLam).div(lampD2.mul(4.0).add(0.06)).mul(ink.w);
+    const lampAdd = inkParams.lampPower.mul(lampLam).div(lampD2.mul(4.0).add(0.06)).mul(ink.w).mul(dimIn.oneMinus());
     const outdoor = ink.w.oneMinus();
     const exposure = inkParams.exposure.mul(mix(float(1), inkParams.outdoorExposure, outdoor));
     const shade = clamp(light.add(lampAdd).mul(exposure), 0, 1).pow(mix(inkParams.gamma, inkParams.outdoorGamma, outdoor));
@@ -172,7 +186,7 @@ export function createInkMaterial({ lightmap, lightScale = 1, patterns, decals, 
       return L.w.mul(lam).div(dot(to, to).add(0.25));
     };
     const fireB = bookLit(inkParams.bookLight3).mul(fireWave.mul(inkParams.fireFlicker).mul(0.8).add(1.0));
-    const bookL = bookLit(inkParams.bookLight0).add(bookLit(inkParams.bookLight1)).add(bookLit(inkParams.bookLight2)).add(fireB);
+    const bookL = bookLit(inkParams.bookLight0).add(bookLit(inkParams.bookLight1)).add(bookLit(inkParams.bookLight2)).mul(dimIn.oneMinus()).add(fireB);
     const bookShade = clamp(bookL.mul(exposure).add(shade.mul(0.2)), 0, 0.92).pow(1.25);
     const bookTone = select(isBook, hash(bookVar.mul(911).add(7)).mul(0.7).add(0.6), float(1));
     const value = albedo.mul(bookTone).min(1).mul(select(isBook, bookShade, shade)).mul(falloff).toVar();
@@ -281,11 +295,12 @@ export function createInkMaterial({ lightmap, lightScale = 1, patterns, decals, 
     const ft = fh.div(fsize).add(sin(step.mul(4.7).add(wpos.x.mul(30))).mul(0.06));
     const fire = select(ft.lessThan(0.32), color(FLAME_CORE), select(ft.lessThan(0.62), color(FLAME_MID), color(FLAME_TIP)));
     col = select(is(PAT.FLAME), fire, col);
-    col = select(is(PAT.PAPER), color(PAPER), col);
-    col = select(is(PAT.GLOW), mix(color(PAPER), vec3(1.0, 0.93, 0.78), 0.35), col);
+    // paper and lamp-glass keep their own light, until the lamps go out (indoors)
+    col = select(is(PAT.PAPER), mix(color(PAPER), col, dimIn), col);
+    col = select(is(PAT.GLOW), mix(mix(color(PAPER), vec3(1.0, 0.93, 0.78), 0.35), col, dimIn), col);
     col = mix(col, color(PAPER), fogAmount().mul(select(isSky, 0.0, 1.0)));
     // the letter on the desk: the game's landing page, exactly as the page itself will look
-    if (letter) col = select(is(PAT.LETTER), texture(letter, vec2(uv0.x, uv0.y.oneMinus())).xyz, col);
+    if (letter) col = select(is(PAT.LETTER), texture(letter, vec2(uv0.x, uv0.y.oneMinus())).xyz.mul(dimIn.mul(-0.55).add(1)), col);
     const v = inkParams.view;
     const dbg = select(v.equal(1), vec3(value), select(v.equal(2), vec3(hatch),
       select(v.equal(3), vec3(pat.add(dec)), select(v.equal(4), vec3(floorInk), col))));
@@ -294,7 +309,10 @@ export function createInkMaterial({ lightmap, lightScale = 1, patterns, decals, 
 
   // glass is drawn as an engraver draws it: only its rim, where it turns away from the eye
   const facing = abs(dot(normalView, normalize(positionView).negate()));
-  m.opacityNode = select(is(PAT.GLASS), smoothstep(0.42, 0.22, facing), float(1));
+  // candles and lamp flames go out with the lamps; the fire's own flames (near firePos) burn on
+  const awayFromFire = length(wpos.sub(inkParams.firePos)).greaterThan(1.1);
+  const snuffed = is(PAT.FLAME).and(awayFromFire).and(inkParams.dim.mul(ink.w).greaterThan(0.5));
+  m.opacityNode = select(snuffed, float(0), select(is(PAT.GLASS), smoothstep(0.42, 0.22, facing), float(1)));
   m.alphaTest = 0.5;
   return m;
 }
@@ -320,10 +338,26 @@ export function createInkPipeline(renderer, scene, camera) {
   const idsTex = scenePass.getTextureNode('ids');
   const depthTex = scenePass.getTextureNode('depth');
   const lineWidth = uniform(1.0);
+  const bubbleSize = uniform(new THREE.Vector2(1, 1));          // the canvas in CSS pixels
 
   const debug = uniform(0);   // 0 final, 1 colour, 2 edges, 3 normals, 4 ids
   pipeline.outputNode = Fn(() => {
-    const uvc = screenUV;
+    // glass bubbles in front of the drawing bend what is behind them, like a lens: magnified in the
+    // middle, drawn sharply round toward the rim
+    const pxs = screenUV.mul(screenSize);
+    const scale = screenSize.x.div(max(bubbleSize.x, 1));            // render pixels per CSS pixel
+    let warp = vec2(0);
+    for (let i = 0; i < BUBBLES; i++) {
+      const bb = bubbleWarp.element(i);
+      const c = bb.xy.mul(screenSize);
+      const R = bb.z.mul(scale).max(1e-3);
+      const d = pxs.sub(c).div(R);
+      const r2 = dot(d, d);
+      const inside = smoothstep(1.0, 0.97, r2);
+      const k = float(1).sub(r2).max(0).sqrt();                       // a sphere's thickness
+      warp = warp.add(pxs.sub(c).mul(k.mul(bb.w).negate()).mul(inside));
+    }
+    const uvc = pxs.add(warp).div(screenSize);
     // a slow wobble so outlines look drawn, not ruled
     const wob = vec2(sin(uvc.y.mul(83.0).add(uvc.x.mul(7.0))), sin(uvc.x.mul(71.0).add(uvc.y.mul(5.0)))).mul(0.22);
     const px = vec2(1).div(screenSize).mul(lineWidth);
@@ -363,5 +397,5 @@ export function createInkPipeline(renderer, scene, camera) {
     return vec4(dbg, 1);
   })();
 
-  return { pipeline, lineWidth, debug };
+  return { pipeline, lineWidth, debug, bubbleSize };
 }

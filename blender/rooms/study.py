@@ -502,7 +502,7 @@ gl["atlas_rot"] = 1          # read from the chair: the top of the page points a
 face_material(gl, M["letter"], FACE_UP)
 # a candle under a glass hurricane shade at the back, and an oil lamp at the far corner
 hurricane_candle("Desk_Candle", (6.22, 0.12, DZ0), dk, 12)
-table_lamp("Desk_Lamp", (6.16, 1.22, DZ0), dk, 50, scale=0.85)
+table_lamp("Desk_Lamp", (6.16, 1.22, DZ0), dk, 42, scale=0.85)
 empty("GAME_LETTER", (LETTER[0], LETTER[1], LZ + 0.0016), dk)["size"] = [0.297, 0.21]
 
 def sheet(name, x, y, z, rot, tilt=0.0):
@@ -1024,7 +1024,10 @@ world_light(0.006)
 area_light("Window_Sky", (W - 0.05, 2.9, 3.1), (-1, 0, 0), 5, 1.3, 4.6)
 area_light("WindowE2_Sky", (W - 0.05, (EY0 + EY1) / 2, 2.6), (-1, 0, 0), 3, 0.9, 3.4)
 area_light("WindowS_Sky", ((SX0 + SX1) / 2, S + 0.05, 2.6), (0, 1, 0), 4, 1.1, 3.4)
-area_light("Desk_Fill", (5.85, 0.45, 2.3), (0, 0, -1), 14, 0.9, 1.9)      # the lamp's light spread over the desk top
+# the lamp's light spread over the desk top: low, off the wall, and its spread narrowed, so it falls on
+# the papers and not on the wall behind them
+df = area_light("Desk_Fill", (5.78, 0.45, 1.6), (0, 0, -1), 5, 0.6, 1.4)
+df.data.spread = math.radians(55)
 area_light("Room_Fill", (3.2, 1.0, H - 0.3), (0, 0, -1), 3, 5.0, 5.0)
 area_light("Room_Fill_S", (3.2, -1.6, H - 0.3), (0, 0, -1), 2, 4.0, 4.0)
 

@@ -124,3 +124,92 @@ body.diving #tip { display: none; }
 body.diving #hint { display: none; }
 body.in-game #view { visibility: hidden; }
 
+
+/* ---------------------------------------------------------------- the word game, in the chair */
+body.in-words #controls, body.in-words #hint, body.in-words #tip, body.in-words #caption { opacity: 0; pointer-events: none; }
+body.in-words #controls { display: none; }
+#words { position: fixed; inset: 0; z-index: 3; pointer-events: none; opacity: 0; transition: opacity 0.6s ease; }
+#words.on { opacity: 1; }
+#words.playing { pointer-events: auto; }        /* in the game, a press anywhere goes nowhere */
+#words .field { position: absolute; inset: 0; overflow: hidden; }
+/* the room gone dark round the words: a little deeper still toward the edges, warm toward the fire */
+#words::before {
+  content: ""; position: absolute; inset: 0; pointer-events: none; opacity: 0; transition: opacity 1.4s ease;
+  background: radial-gradient(ellipse 90% 80% at 30% 55%, rgba(30, 18, 8, 0.12), rgba(14, 10, 6, 0.42) 100%);
+}
+#words.playing::before { opacity: 1; }
+
+/* a bubble of glass, lit by the fire from the left: pale and clear in the middle, the rim drawn
+   darker on the shadowed side, a bright window of reflected flame, a dark word inside */
+#words .bubble {
+  position: absolute; left: 0; top: 0; margin: 0; padding: 0; border: 0; border-radius: 50%;
+  display: grid; place-items: center; transform-origin: 50% 50%; will-change: transform, opacity;
+  appearance: none; cursor: pointer; pointer-events: auto; opacity: 0;
+  color: var(--ink); font-family: var(--fell); font-style: italic; letter-spacing: 0.01em;
+  background:
+    radial-gradient(circle at 36% 30%, rgba(255, 251, 238, 0.66) 0%, rgba(253, 240, 214, 0.52) 42%, rgba(240, 214, 172, 0.44) 70%,
+      rgba(150, 104, 60, 0.55) 90%, rgba(58, 38, 20, 0.78) 100%);
+  box-shadow:
+    inset 6px 7px 12px rgba(255, 252, 240, 0.55), inset -8px -10px 16px rgba(92, 58, 28, 0.45),
+    0 9px 18px rgba(0, 0, 0, 0.38), 0 0 26px rgba(255, 196, 128, 0.22);
+  transition: background 0.3s ease, color 0.3s ease, box-shadow 0.4s ease, scale 0.35s ease;
+}
+#words .bubble::before, #words .bubble::after {
+  content: ""; position: absolute; border-radius: 50%; pointer-events: none;
+  background: rgba(255, 255, 255, 0.92); filter: blur(0.4px);
+}
+#words .bubble::before { left: 19%; top: 15%; width: 15%; height: 9%; rotate: -38deg; }
+#words .bubble::after { left: 33%; top: 11%; width: 6%; height: 5%; opacity: 0.85; }
+#words .bubble span { position: relative; padding: 0 8%; line-height: 1; text-shadow: 0 0 5px rgba(255, 248, 228, 0.95), 0 0 1px rgba(255, 248, 228, 1); }
+#words .bubble:focus-visible { outline: 2px solid var(--paper); outline-offset: 3px; }
+/* chosen: turned dark, the word pale, still a little clear */
+#words .bubble.chosen {
+  color: #f6efe0;
+  background:
+    radial-gradient(circle at 36% 30%, rgba(78, 64, 50, 0.66) 0%, rgba(34, 28, 22, 0.74) 55%, rgba(12, 9, 6, 0.86) 100%);
+  box-shadow: inset 5px 6px 12px rgba(255, 230, 190, 0.22), inset -8px -10px 16px rgba(0, 0, 0, 0.5),
+    0 9px 18px rgba(0, 0, 0, 0.4), 0 0 22px rgba(255, 196, 128, 0.25);
+}
+#words .bubble.chosen span { text-shadow: 0 0 4px rgba(0, 0, 0, 0.6); }
+/* connected: a glow, then gone */
+#words .bubble.glow {
+  color: var(--ink);
+  background: radial-gradient(circle at 40% 36%, rgba(255, 253, 244, 0.95), rgba(255, 232, 186, 0.8) 60%, rgba(214, 150, 70, 0.7) 100%);
+  box-shadow: 0 0 34px 12px rgba(255, 214, 150, 0.8), 0 0 80px 20px rgba(255, 190, 110, 0.35), inset 0 0 14px rgba(255, 255, 255, 0.7);
+  transition: background 0.4s ease, box-shadow 0.4s ease;
+}
+/* wrong twice: it pops */
+#words .bubble.pop { scale: 1.65; opacity: 0 !important; transition: scale 0.32s cubic-bezier(0.2, 0.8, 0.3, 1), opacity 0.32s ease-out; }
+#words .bubble.nudge { animation: words-nudge 0.36s ease; }
+@keyframes words-nudge { 25% { translate: -5px 0; } 50% { translate: 4px 0; } 75% { translate: -2px 0; } }
+
+#words .close {
+  position: absolute; top: calc(env(safe-area-inset-top) + 12px); right: calc(env(safe-area-inset-right) + 12px);
+  width: 42px; height: 42px; margin: 0; padding: 0 0 3px; display: grid; place-items: center; cursor: pointer;
+  appearance: none; border: 1px solid var(--ink); border-radius: 0; background: var(--paper); color: var(--ink);
+  font: 28px/1 var(--fell); opacity: 0; pointer-events: none; transition: opacity 0.5s ease;
+}
+#words.playing .close { opacity: 1; pointer-events: auto; transition-delay: 0.8s; }
+#words .count {
+  position: absolute; left: 50%; bottom: calc(env(safe-area-inset-bottom) + 18px); translate: -50% 0; margin: 0;
+  padding: 4px 14px 5px; background: var(--paper); border: 1px solid var(--ink);
+  font: italic 17px/1.2 var(--fell); white-space: nowrap; pointer-events: none;
+}
+#words .count b { font-weight: normal; }
+#words .count.tick { animation: words-tick 0.7s ease; }
+@keyframes words-tick { 30% { scale: 1.18; } }
+#words .result {
+  position: absolute; left: 50%; top: 50%; translate: -50% -46%; width: min(22em, calc(100vw - 48px)); margin: 0;
+  padding: 18px 20px 20px; background: var(--paper); border: 1px solid var(--ink); text-align: center;
+  opacity: 0; pointer-events: none; transition: opacity 0.7s ease, translate 0.7s ease;
+}
+#words .result.on { opacity: 1; translate: -50% -50%; pointer-events: auto; }
+#words .result p { margin: 0; }
+#words .said { font: italic 22px/1.25 var(--fell); }
+#words .line { margin-top: 8px !important; font: italic 16px/1.35 var(--fell); color: var(--ink-soft); text-wrap: balance; }
+#words .again {
+  margin-top: 16px; appearance: none; cursor: pointer; color: var(--ink); background: var(--paper);
+  border: 1px solid var(--ink); border-radius: 0; padding: 7px 18px 8px; font: italic 18px/1.2 var(--fell);
+}
+#words .again:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+@media (prefers-reduced-motion: reduce) { #words .bubble.nudge, #words .count.tick { animation: none; } }

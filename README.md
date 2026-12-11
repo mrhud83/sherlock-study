@@ -50,14 +50,16 @@ in the bake and are not exported.
   rectangles one may walk on, rooms and doorways).
 - `figures` (who walks where, who waits and fidgets, who acts a little scene in a lit window).
 - `lamps` (a candle lit when one arrives somewhere; its light is drawn live, not baked).
-- `portal` (a sheet of paper that is a web page), `intro` (the first glance round) and `ink` (exposure, the
-  night outside, fog).
+- `portal` (a sheet of paper that is a web page), `intro` (the first look round), `wordGame` (the sets of
+  words and the decoys for the game in the chair) and `ink` (exposure, the night outside, fog).
+- A station may carry `portrait: { at, fov }`, used instead when the window is taller than it is wide.
 
 The engine modules:
 - `app.js`: loading, pressing, looking (with momentum), lamps, the loop.
 - `walk.js`: walking to a place by the shortest way, facing it before arriving, sitting down; and free walking.
 - `controls.js`: the dial (touch screens), W A S D (desktops), and the quick places that slide out beside it.
 - `figures.js`: stop-motion people, moving a few held frames a second.
+- `wordgame.js`: the word game in the chair (loaded only when you first sit there).
 - `portal.js`: the page on the paper and the zoom into it.
 - `ink.js`: the pen-and-ink shader and the outline pass.
 
@@ -83,8 +85,8 @@ Everything on the walls means something:
 - **On the shelves:** legible spines of the monographs (tobacco ashes, footprints, tattoos, ears, Lassus, bees),
   the commonplace index, Bradshaw, Whitaker, the Britannica *Abbots – Attica*, and *The Giant Rat of Sumatra*.
 
-It is a quarter past four in the morning. The lamps and the fire light the room, and the moon is low in the
-south-west.
+It is a quarter past eight in the evening. The lamps and the fire light the room, and the moon is low in the
+south-west. (The long-case clock has stopped at a quarter past four.)
 
 **The portraits** of General Gordon (Samuel Cousins' mezzotint) and Henry Ward Beecher (J. C. Buttre's 1870
 engraving) and the Vernet are photographs of public-domain works from Wikimedia Commons (`art/source/`).
@@ -105,7 +107,10 @@ Vernet's *A Shipwreck in Stormy Seas* in a gilt frame (his grandmother was the s
 **Out of the corner window** (east wall, south) one looks down Baker Street. Between it and the big window
 stands the desk, a big pedestal desk against the wall, under the *Gloria Scott*: piles of books leaning every
 way, one open, one face down, drifts of papers and letters, a rolled chart, the inkwell, the photograph, a
-candle and a lamp, and in the clear space before the chair the letter that is the way into the game.
+candle and a lamp, and in the clear space before the chair the letter that is the way into the game. The
+papers are written over in a small copperplate hand (notes on a case, a word or two struck out, initialled);
+the same hand is on every note in the room (`patterns.png`, alpha). A low fill light with a narrow spread lays
+the lamp's light on the desk top without lighting the wall behind it.
 
 **By the settee**, at its east end, a little round table with a cup, an ashtray and a book.
 
@@ -172,10 +177,13 @@ Each material carries `ink_albedo` (paper 1 … ink 0) and `ink_pattern`, a patt
     thing you came to see is roughly ahead, you look at it, so you arrive already facing it.
   - If it lies off to the side of the way you came, you turn toward it over the last metre or so, the shorter
     way round, as you slow down.
-  - Seats (the chair, the settee): you walk to the spot in front at standing height, turn round the shorter
-    way, then lower yourself into the seat, the head dipping a little as you sit.
-  - Angles follow a critically damped spring behind an aim that never turns faster than about 95°/s, stepped
-    finely so it behaves the same at any frame rate. A new press mid-walk carries on at the same speed and turn.
+  - Seats (the chair, the settee): you walk to the spot in front at standing height without glancing round at
+    the seat, begin to turn the shorter way as you slow, and begin to sit while still finishing the turn, so it
+    is one movement. The head dips a little as you sit.
+  - Angles follow a critically damped spring behind an aim that never turns faster than about 75°/s, stepped
+    finely so it behaves the same at any frame rate. Walks slow right down to rest rather than stopping short, and
+    whatever little turn is left on arrival dies away smoothly instead of being snapped. A new press mid-walk
+    carries on at the same speed and turn.
 - **Walking freely:** on a touch screen, a small dial at the bottom: press and slide the way you want to go.
   Up is forward, down is back, and either side walks that way and turns you toward it. Backing away levels
   your gaze. A second finger can look about at the same time. The dial turns and steps sideways gently. On a desktop, W A S D
@@ -193,9 +201,28 @@ Each material carries `ink_albedo` (paper 1 … ink 0) and `ink_pattern`, a patt
   stick beside it comes up, steady, and lights the box and the table from where it stands (its light is drawn
   live, falling off with distance and turning away from faces that face away); it goes out when you leave.
 - **The chair:** a tall wingback by the fire, turned to the room, with a side table at its right hand (a book
-  on it, no lamp: the fire lights it). Under the Dartmoor map by the hall door stands a chest of four drawers with its lamp. It is where the word-association game will be.
+  on it, no lamp: the fire lights it). Under the Dartmoor map by the hall door stands a chest of four drawers
+  with its lamp.
+- **The word game (in the chair, `src/engine/wordgame.js`):** sitting down, you read "Connect three words,
+  while you can." while the game loads. Then the caption fades and the lamps go out: indoors only the fire
+  lights the room (`ink.dim`: the light left is the fire's share of the bake, the candles and lamp-glass go
+  dark), while the street outside stays as it was. The dial, the quick places and pressing the room are put
+  away; the X at the top right ends the game.
+  - Words rise from the bottom of the view in bubbles, like embers, drifting up and away in perspective,
+    bumping gently, and come to rest scattered about the view, a few a little nearer. Each bubble is lit by
+    the fire, with its word dark inside it, and bends what is behind it like a lens (`bubbleWarp`, drawn in
+    the outline pass).
+  - Press a word and its bubble turns dark, the word pale. A second and third word that belong with it turn
+    too; the three glow, fade, and the count at the bottom goes up (1 / 5). A word that does not belong sends
+    the chosen ones back, each a size larger; a word wrong twice pops.
+  - When no set of three is left whole, the round ends: what is left drifts away, the lamps come back on, and
+    a message in the middle says how many you made, with Play again under it. Moving anywhere puts it away.
+    Play again brings back only the sets not yet made, with fresh decoys among them.
+  - The words are in `wordGame` in `src/rooms/study.js`: five sets of three and a pool of decoys.
 - **The start:** you stand just inside the shut door, looking across the room to the far right-hand corner
-  (station `entry`). The engine can still begin on the landing and walk in (`room.entrance`: the door swings
+  (station `entry`); on a phone held upright, further left, so the whole fireplace and a little of the window
+  are in view. After a moment you look round once in a small clockwise circle (up, right, down, left) and
+  come back to rest. The engine can still begin on the landing and walk in (`room.entrance`: the door swings
   open, you walk in, it swings to behind you), but the study no longer uses it.
 - **The violin** (`src/engine/performance.js`): you sit on the settee facing the fire, the violin
   playing (from your first touch or key, as browsers require). Press it later and you sit there again. It plays `public/audio/violin.mp3` if present; otherwise a synthesised

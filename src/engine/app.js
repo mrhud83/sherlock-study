@@ -17,7 +17,7 @@ import * as THREE from 'three/webgpu';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { KTX2Loader } from 'three/addons/loaders/KTX2Loader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
-import { createInkMaterial, createInkPipeline, inkParams, PAPER } from './ink.js';
+import { createInkMaterial, createInkPipeline, inkParams, PAPER, bubbleWarp } from './ink.js';
 import { createPortal } from './portal.js';
 import { createFigures } from './figures.js';
 import { planWalk, stepWalk, createRoam } from './walk.js';
@@ -82,7 +82,9 @@ export async function start(room) {
 
   // ---------------------------------------------------------------- stations
   const STATIONS = room.stations;
+  const portrait = innerWidth < innerHeight;
   STATIONS.forEach((s) => {
+    if (portrait && s.portrait) Object.assign(s, s.portrait);   // a phone held upright: its own view
     s.position = b(...s.pos);
     s.atV = b(...s.at);
     const dir = s.atV.clone().sub(s.position).normalize();
@@ -170,6 +172,7 @@ export async function start(room) {
 
   // ---------------------------------------------------------------- going to places
   let speedNow = 0, yawRate = 0, pitchRate = 0;
+  const drift = { yaw: 0, pitch: 0, pos: new THREE.Vector3() };   // what is left of an arrival, dying away
   function goTo(i, { instant = false, obstacles = null } = {}) {
     const s = STATIONS[i];
     if (portal?.busy) return;
@@ -177,14 +180,17 @@ export async function start(room) {
       if (!leaving) { leaving = true; perf.stop().then(() => { leaving = false; goTo(i, { instant }); }); }
       return;
     }
+    if (wordsLocked()) return;
+    words?.dismiss();
     intro = null;
     if (current >= 0 && i !== current && current === portalStation) portal?.depart();
     if (i === portalStation) portal?.preload();
     const fromFov = view.raw ? view.fov : fovFor(view.fov, look.zoom);
     // whatever one was looking at becomes where one is looking from
-    const from = { pos: view.pos.clone(), yaw: view.yaw + look.yaw, pitch: view.pitch + look.pitch,
+    const from = { pos: view.pos.clone().add(drift.pos), yaw: view.yaw + look.yaw + drift.yaw, pitch: view.pitch + look.pitch + drift.pitch,
       yawRate: yawRate + inertia.yaw, pitchRate: pitchRate + inertia.pitch, v: speedNow };
     inertia.yaw = inertia.pitch = 0;
+    drift.yaw = drift.pitch = 0; drift.pos.set(0, 0, 0);
     current = i;
     look.yaw = look.pitch = 0; look.zoom = 1;
     lampsFor(null);
@@ -205,9 +211,39 @@ export async function start(room) {
     lampsFor(s.slug);
     if (room.performance && current === bySlug[room.performance.station] && (pendingPerformance || s.autoplay)) perf?.start();
     pendingPerformance = false;
+    if (room.wordGame && current === bySlug[room.wordGame.station]) startWords();
+  }
+
+  // ---------------------------------------------------------------- the word game (in the chair)
+  // Sitting down, one reads the caption while the game loads; then the caption fades, the lamps go
+  // out (the fire burns on), and the words rise. While it is played one cannot walk off: the X ends it.
+  let words = null, wordsLoading = null, lightsWant = 0;
+  const wordsLocked = () => !!words?.playing;
+  function startWords() {
+    const at = current;
+    wordsLoading ??= import('./wordgame.js').then(({ createWordGame }) => {
+      words = createWordGame({
+        camera, canvas, ...room.wordGame,
+        warp: (data) => { const a = bubbleWarp.array; for (let i = 0; i < a.length; i++) a[i].fromArray(data, i * 4); },
+        onState: (st) => {
+          lightsWant = st === 'playing' ? 1 : 0;
+          document.body.classList.toggle('in-words', st === 'playing');
+          if (st === 'playing') { ui.hideHint(); tip.classList.remove('on'); }
+        },
+      });
+      return words;
+    });
+    const read = new Promise((r) => setTimeout(r, 2600));      // long enough to read the caption
+    Promise.all([wordsLoading, read, document.fonts?.ready]).then(([g]) => {
+      if (current !== at || walk || g.playing) return;            // walked off meanwhile
+      ui.hideCaption();
+      g.begin();
+    });
   }
   // walking off on one's own (the dial, or the keys)
   function wander() {
+    if (wordsLocked()) return;
+    words?.dismiss();
     if (current < 0 && !walk) return;
     if (portal?.busy) return;
     if (perf?.active && !leaving) { leaving = true; perf.stop().then(() => { leaving = false; }); }
@@ -335,7 +371,7 @@ export async function start(room) {
     look.zoom = THREE.MathUtils.clamp(look.zoom * Math.exp(e.deltaY * 0.001), 0.55, 1.1);
   }, { passive: false });
   addEventListener('keydown', (e) => {
-    if (portal?.busy) return;
+    if (portal?.busy || wordsLocked()) return;
     const n = Number(e.key);
     if (n >= 1 && n <= Math.min(9, anchors.length)) goToSlug(anchors[n - 1]);
   });
@@ -391,6 +427,7 @@ export async function start(room) {
         } else history.replaceState(null, '', location.pathname + location.search);
       },
       hideHint() { hint.classList.add('gone'); },
+      hideCaption() { clearTimeout(swap); box.classList.remove('on'); },
     };
   })();
 
@@ -403,6 +440,7 @@ export async function start(room) {
     camera.aspect = w / h;
     // outlines a little under a CSS pixel wide: fine pen, not a felt tip
     ink.lineWidth.value = Math.max(0.75, renderer.getPixelRatio() * 0.55);
+    ink.bubbleSize.value.set(w, h);
   }
   new ResizeObserver(resize).observe(canvas);
   resize();
@@ -467,7 +505,7 @@ export async function start(room) {
   renderLoop = (now) => {
     const dt = Math.min(0.1, (now - last) / 1000); last = now;
     // walking off with the dial or the keys
-    if (controls.active && !portal?.busy) wander();
+    if (controls.active && !portal?.busy && !wordsLocked()) wander();
     if (current < 0) {
       // fold any looking about into the view: in free walking there is no station to come back to
       view.yaw += look.yaw; view.pitch += look.pitch; look.yaw = look.pitch = 0;
@@ -482,6 +520,8 @@ export async function start(room) {
       view.raw = true;
       view.fov = THREE.MathUtils.lerp(walk.fromFov, fovFor(s.fov, 1), ease(k));
       if (!walking) {
+        // whatever little way was left dies away, rather than being jumped
+        if (walk.residual) { drift.yaw += walk.residual.yaw; drift.pitch += walk.residual.pitch; drift.pos.add(walk.residual.pos); }
         walk = null;
         view.raw = false; view.fov = s.fov;
         arrive();
@@ -497,10 +537,13 @@ export async function start(room) {
       if (Math.abs(inertia.yaw) + Math.abs(inertia.pitch) < 0.01) inertia.yaw = inertia.pitch = 0;
     }
     if (intro && now > intro.t0) {
-      // look a little to the left, then a little to the right, then settle back
+      // look round in a small clockwise circle (up, to the right, down, to the left), easing out from
+      // the view and back into it
       const k = Math.min(1, (now - intro.t0) / intro.duration);
-      look.yaw = intro.amplitude * Math.sin(2 * Math.PI * ease(k));
-      if (k >= 1) { look.yaw = 0; intro = null; }
+      const r = Math.sin(Math.PI * k) ** 1.5, th = 2 * Math.PI * ease(k);
+      look.yaw = -intro.yaw * r * Math.sin(th);
+      look.pitch = intro.pitch * r * Math.cos(th);
+      if (k >= 1) { look.yaw = look.pitch = 0; intro = null; }
     }
     // how the eye is moving (so a new walk can carry on at the same pace and turn)
     if (dt > 0) {
@@ -509,6 +552,10 @@ export async function start(room) {
       pitchRate = (view.pitch - lastPitch) / dt;
     }
     lastPos.copy(view.pos); lastYaw = view.yaw; lastPitch = view.pitch;
+    // the lamps going out for the word game, and coming back on
+    inkParams.dim.value += (lightsWant - inkParams.dim.value) * (1 - Math.exp(-dt / (lightsWant ? 0.7 : 0.9)));
+    if (Math.abs(inkParams.dim.value - lightsWant) < 0.002) inkParams.dim.value = lightsWant;
+    words?.update(dt);
     figures.update(now / 1000);
     updateStreet(now / 1000);
     updateLamps(now, dt);
@@ -517,9 +564,11 @@ export async function start(room) {
       doorAngle += (doorWant - doorAngle) * (1 - Math.exp(-dt / 0.5));
       door.quaternion.copy(doorBase).premultiply(doorQ.setFromAxisAngle(UP, doorAngle));
     }
+    const fd = Math.exp(-dt / 0.3);
+    drift.yaw *= fd; drift.pitch *= fd; drift.pos.multiplyScalar(fd);
     // no idle sway: a still camera keeps the pen strokes still
-    camera.position.copy(view.pos);
-    camera.rotation.set(view.pitch + look.pitch, view.yaw + look.yaw, 0, 'YXZ');
+    camera.position.copy(view.pos).add(drift.pos);
+    camera.rotation.set(view.pitch + look.pitch + drift.pitch, view.yaw + look.yaw + drift.yaw, 0, 'YXZ');
     camera.fov = view.raw ? view.fov : fovFor(view.fov, look.zoom);
     camera.updateProjectionMatrix();
     camera.updateMatrixWorld();
@@ -533,5 +582,5 @@ export async function start(room) {
   setTimeout(() => loading.remove(), 800);
   console.info(`[${room.name}] ${backend}`);
   window.__study = { renderer, scene, camera, goTo, goToSlug, inkParams, ink, view, look, portal, STATIONS, pick, figures, perf, controls, lamps,
-    get walk() { return walk; }, get current() { return current; } };
+    get walk() { return walk; }, get current() { return current; }, get words() { return words; } };
 }

@@ -88,8 +88,9 @@ export function spring(x, v, target, omega, dt) {
 
 const SPEED = 1.15, ACC = 0.75, OMEGA = 1.0;     // m/s walking pace; m/s^2 easing; bends: rad/s at most
 const TURN = 1.5;                                 // rad/s, turning on the spot
-const SPRING = 4.5;                               // how closely the eyes follow (1/s)
-const MAX_TURN = 1.65;                            // rad/s, the fastest the head ever turns
+const SEAT_TURN = 1.25;                           // rad/s, turning round to sit
+const SPRING = 3.8;                               // how closely the eyes follow (1/s)
+const MAX_TURN = 1.3;                             // rad/s, the fastest the head ever turns
 
 /**
  * Plan a move. from: {pos (three.js), yaw, pitch, yawRate?, pitchRate?, v?}
@@ -118,9 +119,9 @@ export function planWalk(from, to, { obstacles = [], eye = 1.62 } = {}) {
     }
     v[0] = Math.min(cap[0], Math.max(from.v ?? 0, 0.05));
     for (let i = 1; i <= N; i++) v[i] = Math.min(cap[i], Math.sqrt(v[i - 1] ** 2 + 2 * ACC * ds));
-    v[N] = Math.min(v[N], 0.05);
+    v[N] = 0;                                     // come to rest, not to a stop
     for (let i = N - 1; i >= 0; i--) v[i] = Math.min(v[i], Math.sqrt(v[i + 1] ** 2 + 2 * ACC * ds));
-    for (let i = 1; i <= N; i++) ts[i] = ts[i - 1] + ds / Math.max(0.04, (v[i] + v[i - 1]) / 2);
+    for (let i = 1; i <= N; i++) ts[i] = ts[i - 1] + ds / Math.max(0.015, (v[i] + v[i - 1]) / 2);
   }
   const tWalk = curve ? ts[N] : 0;
 
@@ -128,14 +129,18 @@ export function planWalk(from, to, { obstacles = [], eye = 1.62 } = {}) {
   let tTurn = 0, tSit = 0;
   if (to.sit) {
     const endHeading = curve ? (() => { const d = curve.getTangentAt(0.9999); return yawOf(d.x, d.y); })() : from.yaw;
-    tTurn = 0.6 + Math.abs(wrap(to.yaw - endHeading)) / TURN;
-    tSit = 1.5;
+    tTurn = 0.9 + Math.abs(wrap(to.yaw - endHeading)) / SEAT_TURN;
+    tSit = 1.6;
   } else if (!curve) {
     tTurn = 0.4 + (Math.abs(wrap(to.yaw - from.yaw)) + Math.abs(to.pitch - from.pitch)) / TURN;
   }
-  const T = to.sit ? tWalk + tTurn * 0.85 + tSit : Math.max(tWalk, tTurn);
+  // a seat: begin to turn as one slows to the spot, and begin to sit while still finishing the turn,
+  // so walking, turning and sitting are one movement
+  const tTurn0 = to.sit ? Math.max(0, tWalk - Math.min(0.9, tWalk * 0.5)) : 0;
+  const tSit0 = tTurn0 + tTurn * 0.62;
+  const T = to.sit ? tSit0 + tSit : Math.max(tWalk, tTurn);
   return {
-    from, to, curve, length, ts, tWalk, tTurn, tSit, T, eye, start: performance.now(),
+    from, to, curve, length, ts, tWalk, tTurn, tSit, tTurn0, tSit0, T, eye, start: performance.now(),
     // the followed state: yaw and pitch with their rates (carried over from any walk interrupted)
     yaw: from.yaw, yawV: from.yawRate ?? 0, pitch: from.pitch, pitchV: from.pitchRate ?? 0,
     des: from.yaw, endYaw: undefined, lastT: 0,
@@ -185,7 +190,8 @@ export function stepWalk(w, view, now) {
   if (w.curve) {
     const d = w.curve.getTangentAt(Math.min(0.999, Math.max(0.001, (s + 0.45) / L)));
     const heading = yawOf(d.x, d.y);
-    const look = to.sit ? toward(to.pos.x, -to.pos.z) : toward(at.x, -at.z);   // the thing (or the seat)
+    // the thing one came to see (a seat is not looked round at: one simply turns and sits in it)
+    const look = to.sit ? heading : toward(at.x, -at.z);
     // kept continuous from frame to frame, so a target straight behind can never flip sides
     const diff = w.diff === undefined ? wrap(look - heading) : w.diff + wrap(wrap(look - heading) - w.diff);
     w.diff = diff;
@@ -208,16 +214,14 @@ export function stepWalk(w, view, now) {
   if (!to.sit && t > w.tWalk && w.curve) des = w.des + wrap(to.yaw - w.des);
   // a seat: at the spot in front of it, turn round (the shorter way from wherever one is facing)
   if (to.sit) {
-    const tTurn0 = Math.max(0, w.tWalk - 0.35);
-    const kt = smooth(tTurn0, tTurn0 + w.tTurn, t);
+    const kt = smooth(w.tTurn0, w.tTurn0 + w.tTurn, t);
     if (kt > 0) {
       if (w.endYaw === undefined) w.endYaw = w.des + wrap(to.yaw - w.des);
       des = des + (w.endYaw - des) * kt;
       desPitch = THREE.MathUtils.lerp(desPitch, -0.02, kt);
     }
     // then lower oneself into it, stepping back onto the seat, the head dipping a little as one goes
-    const tSit0 = w.tWalk + w.tTurn * 0.85;
-    const sit = smooth(tSit0, tSit0 + w.tSit, t);
+    const sit = smooth(w.tSit0, w.tSit0 + w.tSit, t);
     if (sit > 0) {
       px = THREE.MathUtils.lerp(stand[0], to.pos.x, sit);
       py = THREE.MathUtils.lerp(stand[1], -to.pos.z, sit);
@@ -240,10 +244,16 @@ export function stepWalk(w, view, now) {
   view.yaw = w.yaw;
   view.pitch = w.pitch;
   const goal = to.sit ? (w.endYaw ?? des) : des;
-  const settled = Math.abs(w.yaw - goal) < 0.003 && Math.abs(w.yawV) < 0.02
-    && Math.abs(w.pitch - to.pitch) < 0.003 && Math.abs(w.pitchV) < 0.02;
-  const done = t >= w.T && (settled || t > w.T + 2.5);
-  if (done) { view.pos.copy(to.pos); view.yaw = w.yaw + wrap(to.yaw - w.yaw); view.pitch = to.pitch; }
+  const settled = Math.abs(w.yaw - goal) < 0.012 && Math.abs(w.yawV) < 0.06
+    && Math.abs(w.pitch - to.pitch) < 0.012 && Math.abs(w.pitchV) < 0.06;
+  const done = t >= w.T && (settled || t > w.T + 4);
+  if (done) {
+    // the last little way is handed back as `residual`, for the caller to let die away smoothly
+    // (the view itself is put exactly at the station, but nothing on screen jumps)
+    const yawAt = w.yaw + wrap(to.yaw - w.yaw);
+    w.residual = { yaw: w.yaw - yawAt, pitch: w.pitch - to.pitch, pos: view.pos.clone().sub(to.pos) };
+    view.pos.copy(to.pos); view.yaw = yawAt; view.pitch = to.pitch;
+  }
   return !done;
 }
 
