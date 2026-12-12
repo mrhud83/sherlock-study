@@ -1,34 +1,38 @@
 // The word game in the chair: connect three words.
 //
-//   Thoughts rise from the bottom of the view like embers from the fire, drifting up and away toward
-//   the ceiling (in perspective: they shrink and slow as they go), bump gently into one another, and
-//   come to rest scattered about the view, a few a little nearer than the rest. Each is a bubble of
-//   glass lit by the fire, with its word in it.
+//   As the lamps go out, the words fade in below and drift up into the dark, each on a small inked
+//   plaque, and come to rest in mid-air, scattered about the view, hovering a little.
 //
-//   * Press a word: its bubble turns dark, the word pale.
-//   * Press a word that belongs with it: that one turns too. A third that belongs with both: the three
-//     glow, fade, and the count at the bottom goes up.
-//   * Press one that does not belong: the word(s) you had chosen go back, a size larger. A word that
-//     is wrong twice pops.
+//   * Tap a word: its plaque turns pale, the word dark (chosen).
+//   * Tap a word that belongs with it: that one turns too. A third that belongs with both: the three
+//     glide together, glow, and are gone; the count at the bottom goes up.
+//   * Tap one that does not belong: the chosen ones go back, and each recedes a little from the
+//     front, smaller and dimmer (still easy to read and to press). Wrong a third time, a word fades
+//     away.
+//   * Hold a word and drag it: it moves where you take it, and the others give way before it like
+//     the like poles of magnets, settling where they are pushed to.
 //   * When no three are left that can be connected, the round is over.
 //
-//   const g = createWordGame({ camera, canvas, sets, decoys, warp, onState });
+//   const g = createWordGame({ canvas, sets, decoys, music, onState });   music: from ambient.js
 //   g.begin()      a round: the sets not yet connected, with a few fresh decoys among them
 //   g.close()      snap out of it (the X)
 //   g.dismiss()    put away the closing message (one has moved)
 //   g.update(dt)   each frame
 //   onState(s)     'playing' | 'over' | 'idle'
 //
-// Bubbles are simulated in the camera's own space (metres: x right, y up, z ahead), then projected.
-// They are kept apart on screen, not in depth, so a word is never hidden behind another.
-import { BUBBLES } from './ink.js';
+// Everything is in screen pixels: a word's place, the place it rests at (`home`), and its size.
 
 const NUMBER = ['no', 'one', 'two', 'three', 'four', 'five', 'six'];
 const rand = (a, b) => a + Math.random() * (b - a);
 const shuffle = (a) => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
 const smooth = (x) => { const t = Math.min(1, Math.max(0, x)); return t * t * (3 - 2 * t); };
+const easeOut = (x) => 1 - (1 - Math.min(1, Math.max(0, x))) ** 3;
+const MAX_WORDS = 21;
+const TAP_PX = 7;
+// how far a word recedes with each wrong guess (scale, opacity); the third takes it away
+const RECEDE = [[1, 1], [0.86, 0.84], [0.74, 0.7]];
 
-export function createWordGame({ camera, canvas, sets, decoys, decoysPerRound = 3, warp, onState }) {
+export function createWordGame({ canvas, sets, decoys, decoysPerRound = 3, music, onState }) {
   const root = document.createElement('div');
   root.id = 'words';
   root.innerHTML = `
@@ -44,41 +48,35 @@ export function createWordGame({ camera, canvas, sets, decoys, decoysPerRound = 
   root.querySelector('.again').addEventListener('click', (e) => { e.stopPropagation(); begin(); });
 
   const solved = new Set();               // sets connected, in any round
-  let bubbles = [], state = 'idle', t = 0, roundMade = 0, overAt = 0, usedDecoys = new Set();
+  let words = [], state = 'idle', t = 0, roundMade = 0, usedDecoys = new Set();
   let selected = [];
+  let drag = null;                        // {w, id, dx, dy, x0, y0, moved, px, py}
 
   // ---------------------------------------------------------------- the view
-  let W = 1, H = 1, f = 1;
-  function measure() {
-    W = canvas.clientWidth || innerWidth; H = canvas.clientHeight || innerHeight;
-    f = (H / 2) / Math.tan((camera.fov * Math.PI / 180) / 2);
-  }
-  const safe = () => {
-    const top = 72, bottom = 64, side = 10;
-    return { x0: side, x1: W - side, y0: top, y1: H - bottom };
+  let W = 1, H = 1;
+  const measure = () => { W = canvas.clientWidth || innerWidth; H = canvas.clientHeight || innerHeight; };
+  const safe = () => ({ x0: 10, x1: W - 10, y0: 74, y1: H - 66 });
+  const keepIn = (w, x, y) => {
+    const s = safe(), hw = w.w / 2, hh = w.h / 2;
+    return [Math.min(s.x1 - hw, Math.max(s.x0 + hw, x)), Math.min(s.y1 - hh, Math.max(s.y0 + hh, y))];
   };
-  const project = (b) => ({ px: W / 2 + (b.x / b.z) * f, py: H / 2 - (b.y / b.z) * f, r: (b.rw / b.z) * f });
 
-  // where each bubble comes to rest: scattered, best-candidate, nearer ones a little larger
+  // where each word comes to rest: scattered (best of many tries), never overlapping
   function layout(list) {
-    const s = safe();
-    const area = (s.x1 - s.x0) * (s.y1 - s.y0);
-    const R = Math.max(30, Math.min(60, Math.sqrt((area * 0.34) / (list.length * Math.PI))));
-    const placed = [];
-    for (const b of list) {
-      b.tz = Math.random() < 0.22 ? rand(1.32, 1.5) : rand(1.62, 2.05);      // some nearer than the rest
-      const rpx = R * (1.82 / b.tz) * rand(0.94, 1.06);
-      b.rw = (rpx * b.tz) / f;
+    const s = safe(), placed = [];
+    for (const w of list) {
       let best = null, bestScore = -Infinity;
-      for (let k = 0; k < 40; k++) {
-        const px = rand(s.x0 + rpx, s.x1 - rpx), py = rand(s.y0 + rpx, s.y1 - rpx);
+      for (let k = 0; k < 60; k++) {
+        const x = rand(s.x0 + w.w / 2, s.x1 - w.w / 2), y = rand(s.y0 + w.h / 2, s.y1 - w.h / 2);
         let score = Infinity;
-        for (const p of placed) score = Math.min(score, Math.hypot(px - p.px, py - p.py) - rpx - p.r);
-        if (score > bestScore) { bestScore = score; best = { px, py }; }
+        for (const p of placed) {
+          const gx = Math.abs(x - p.x) - (w.w + p.w) / 2, gy = Math.abs(y - p.y) - (w.h + p.h) / 2;
+          score = Math.min(score, Math.max(gx, gy * 1.6));
+        }
+        if (score > bestScore) { bestScore = score; best = { x, y }; }
       }
-      placed.push({ ...best, r: rpx });
-      b.tx = ((best.px - W / 2) * b.tz) / f;
-      b.ty = (-(best.py - H / 2) * b.tz) / f;
+      placed.push({ ...best, w: w.w, h: w.h });
+      w.hx = best.x; w.hy = best.y;
     }
   }
 
@@ -86,106 +84,134 @@ export function createWordGame({ camera, canvas, sets, decoys, decoysPerRound = 
   function begin() {
     measure();
     result.classList.remove('on');
-    for (const b of bubbles) b.el.remove();
-    bubbles = []; selected = []; roundMade = 0; t = 0;
+    for (const w of words) w.el.remove();
+    words = []; selected = []; roundMade = 0; t = 0; drag = null;
     if (solved.size >= sets.length) solved.clear();               // all done before: start afresh
     const open = sets.map((s, i) => ({ ...s, i })).filter((s) => !solved.has(s.i));
-    // decoys: fresh ones each round, while there are any not yet used
-    let pool = decoys.filter((d) => !usedDecoys.has(d));
+    let pool = decoys.filter((d) => !usedDecoys.has(d));          // fresh decoys each round, while any are left
     if (pool.length < decoysPerRound) { usedDecoys = new Set(); pool = decoys.slice(); }
     const these = shuffle(pool.slice()).slice(0, decoysPerRound);
     these.forEach((d) => usedDecoys.add(d));
-    const words = shuffle([...open.flatMap((s) => s.words.map((w) => ({ word: w, set: s.i }))), ...these.map((w) => ({ word: w, set: -1 }))])
-      .slice(0, BUBBLES);
-    bubbles = words.map((w, i) => {
+    const list = shuffle([...open.flatMap((s) => s.words.map((x) => ({ word: x, set: s.i }))), ...these.map((x) => ({ word: x, set: -1 }))])
+      .slice(0, MAX_WORDS);
+    words = list.map((x, i) => {
       const el = document.createElement('button');
-      el.type = 'button'; el.className = 'bubble';
-      el.innerHTML = `<span>${w.word}</span>`;
+      el.type = 'button'; el.className = 'word';
+      el.innerHTML = `<span>${x.word}</span>`;
       field.append(el);
-      const b = { ...w, el, strikes: 0, grow: 1, growTo: 1, phase: rand(0, 6.28), born: i * 0.26 + rand(0, 0.35),
-        x: 0, y: 0, z: 1, vx: 0, vy: 0, vz: 0, state: 'wait', alpha: 0, entered: false };
-      el.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); press(b); });
-      el.addEventListener('click', (e) => { e.stopPropagation(); if (e.detail === 0) press(b); });   // the keyboard
-      return b;
+      const w = { ...x, el, strikes: 0, phase: rand(0, 6.28), born: 0.15 + i * 0.16 + rand(0, 0.3),
+        x: 0, y: 0, vx: 0, vy: 0, hx: 0, hy: 0, w: 0, h: 0, state: 'wait',
+        scale: 0.82, scaleTo: 1, alpha: 0, alphaTo: 1, lift: 0 };
+      el.addEventListener('pointerdown', (e) => grab(e, w));
+      el.addEventListener('click', (e) => { e.stopPropagation(); if (e.detail === 0) press(w); });   // the keyboard
+      return w;
     });
-    layout(bubbles);
-    for (const b of bubbles) {
-      // start below the view, nearer and a little to one side, and rise
-      b.z = b.tz * 0.72;
-      const r0 = (b.rw / b.z) * f;
-      b.x = b.tx * 0.72 + rand(-0.12, 0.12);
-      b.y = -((H / 2 + r0 * 1.3 + rand(0, 60)) * b.z) / f;
-      b.vy = rand(0.25, 0.4);
+    for (const w of words) { w.w = w.el.offsetWidth; w.h = w.el.offsetHeight; }
+    layout(words);
+    for (const w of words) {
+      // from below, a little to one side, drifting up to rest
+      w.x = w.hx + rand(-30, 30);
+      w.y = H + w.h + rand(20, 140) + (w.hy / H) * 120;
+      w.vy = -rand(40, 80);
     }
     countEl.querySelector('b').textContent = String(solved.size);
-    root.classList.add('on', 'playing');
+    root.classList.add('on');
     setState('playing');
+    music.play();
   }
 
   function setState(s) { state = s; root.classList.toggle('playing', s === 'playing'); onState?.(s); }
 
-  // ---------------------------------------------------------------- pressing
-  const live = () => bubbles.filter((b) => b.state === 'rise' || b.state === 'rest');
-  function press(b) {
-    if (state !== 'playing' || !(b.state === 'rise' || b.state === 'rest')) return;
-    if (selected.includes(b)) { deselect(b); return; }
-    if (!selected.length) { select(b); return; }
+  // ---------------------------------------------------------------- holding, dragging, tapping
+  const pressable = (w) => w.state === 'rise' || w.state === 'rest';
+  function grab(e, w) {
+    e.preventDefault(); e.stopPropagation();
+    if (state !== 'playing' || !pressable(w) || drag) return;
+    try { w.el.setPointerCapture(e.pointerId); } catch { /* synthetic */ }
+    drag = { w, id: e.pointerId, dx: e.clientX - w.x, dy: e.clientY - w.y, x0: e.clientX, y0: e.clientY, moved: false, px: w.x, py: w.y };
+  }
+  addEventListener('pointermove', (e) => {
+    if (!drag || e.pointerId !== drag.id) return;
+    if (!drag.moved && Math.hypot(e.clientX - drag.x0, e.clientY - drag.y0) < TAP_PX) return;
+    if (!drag.moved) { drag.moved = true; drag.w.el.classList.add('held'); drag.w.state = 'rest'; }
+    [drag.px, drag.py] = keepIn(drag.w, e.clientX - drag.dx, e.clientY - drag.dy);
+  });
+  const letGo = (e) => {
+    if (!drag || e.pointerId !== drag.id) return;
+    const { w, moved } = drag;
+    drag = null;
+    w.el.classList.remove('held');
+    if (moved) { w.hx = w.x; w.hy = w.y; w.vx *= 0.3; w.vy *= 0.3; }    // it rests where it is put
+    else if (e.type === 'pointerup') press(w);
+  };
+  addEventListener('pointerup', letGo);
+  addEventListener('pointercancel', letGo);
+
+  function press(w) {
+    if (state !== 'playing' || !pressable(w)) return;
+    if (selected.includes(w)) { deselect(w); return; }
+    if (!selected.length) { select(w); return; }
     const set = selected[0].set;
-    if (set >= 0 && b.set === set) {
-      select(b);
+    if (set >= 0 && w.set === set) {
+      select(w);
       if (selected.length === 3) connect(selected.slice());
       return;
     }
-    // it does not belong: what was chosen goes back, a size larger; wrong twice, it pops
+    // it does not belong: the chosen ones go back, each a little further from the front
     for (const s of selected.slice()) { deselect(s); strike(s); }
-    b.el.classList.add('nudge'); setTimeout(() => b.el.classList.remove('nudge'), 360);
+    w.el.classList.remove('nudge'); void w.el.offsetWidth; w.el.classList.add('nudge');
     check();
   }
-  function select(b) { selected.push(b); b.el.classList.add('chosen'); }
-  function deselect(b) { selected = selected.filter((s) => s !== b); b.el.classList.remove('chosen'); }
-  function strike(b) {
-    b.strikes++;
-    if (b.strikes >= 2) {
-      b.state = 'pop'; b.el.classList.add('pop'); b.popAt = t;
-      setTimeout(() => b.el.remove(), 520);
-    } else {
-      b.growTo = 1.24; b.el.classList.add('struck');
-    }
+  function select(w) { selected.push(w); w.el.classList.add('chosen'); }
+  function deselect(w) { selected = selected.filter((s) => s !== w); w.el.classList.remove('chosen'); }
+  function strike(w) {
+    w.strikes++;
+    if (w.strikes >= 3) { w.state = 'fade'; w.fadeAt = t; w.el.classList.add('gone'); return; }
+    [w.scaleTo, w.alphaTo] = RECEDE[w.strikes];
+    w.el.classList.toggle('far', w.strikes >= 1);
   }
   function connect(three) {
     selected = [];
     solved.add(three[0].set); roundMade++;
-    const cx = three.reduce((a, b) => a + b.x, 0) / 3, cy = three.reduce((a, b) => a + b.y, 0) / 3;
-    for (const b of three) {
-      b.state = 'solved'; b.solvedAt = t; b.el.classList.remove('chosen'); b.el.classList.add('glow');
-      b.gx = cx; b.gy = cy + 0.06;
-      setTimeout(() => b.el.remove(), 2200);
+    // they glide together, a little above where they met, and glow
+    const cx = three.reduce((a, w) => a + w.x, 0) / 3, cy = three.reduce((a, w) => a + w.y, 0) / 3;
+    const total = three.reduce((a, w) => a + w.w, 0) + 16;
+    let x = cx - total / 2;
+    for (const w of three) {
+      w.state = 'solved'; w.solvedAt = t; w.from = [w.x, w.y];
+      w.gx = x + w.w / 2; w.gy = Math.min(Math.max(cy - 10, safe().y0 + w.h), safe().y1 - w.h);
+      x += w.w + 8;
+      w.el.classList.remove('chosen', 'far'); w.el.classList.add('chosen', 'glow');
     }
+    // keep the line of three on screen
+    const s = safe(), left = three[0].gx - three[0].w / 2, right = three[2].gx + three[2].w / 2;
+    const shift = left < s.x0 ? s.x0 - left : right > s.x1 ? s.x1 - right : 0;
+    for (const w of three) w.gx += shift;
     countEl.querySelector('b').textContent = String(solved.size);
     countEl.classList.remove('tick'); void countEl.offsetWidth; countEl.classList.add('tick');
     check();
   }
   // the round is over when no set is left whole among the words still floating
   function check() {
-    const alive = live();
-    const left = sets.some((s, i) => !solved.has(i) && alive.filter((b) => b.set === i).length === 3);
+    const alive = words.filter(pressable);
+    const left = sets.some((s, i) => !solved.has(i) && alive.filter((w) => w.set === i).length === 3);
     if (left) return;
-    overAt = t;
     setTimeout(() => {
-      // whatever is left drifts away up toward the ceiling
-      for (const b of live()) { b.state = 'leave'; b.leaveAt = t; b.el.classList.remove('chosen'); }
+      // whatever is left fades, drifting up toward the ceiling
+      for (const w of words.filter(pressable)) { w.state = 'leave'; w.leaveAt = t; w.el.classList.remove('chosen'); }
       setState('over');
+      music.stop(4200);
       setTimeout(() => { if (state === 'over') showResult(); }, 1400);
-    }, 900);
+    }, 1100);
   }
   function showResult() {
     const all = solved.size, n = sets.length;
+    const N = (k) => NUMBER[k] ?? String(k);
     const said = root.querySelector('.said'), line = root.querySelector('.line');
     if (all >= n) {
-      said.textContent = `All ${NUMBER[n] ?? n} connections made.`;
+      said.textContent = `All ${N(n)} connections made.`;
       line.textContent = 'Every thread in hand. Now to put the case together.';
     } else {
-      const N = (k) => NUMBER[k] ?? String(k);
       const made = roundMade === 1 ? 'one connection' : `${N(roundMade)} connections`;
       said.textContent = all > roundMade ? `You made ${made} this time: ${N(all)} of ${N(n)} in all.`
         : roundMade === 0 ? 'No connections this time.' : `You made ${N(roundMade)} of ${N(n)} connections.`;
@@ -198,10 +224,11 @@ export function createWordGame({ camera, canvas, sets, decoys, decoysPerRound = 
 
   function close() {
     if (state === 'idle') return;
-    for (const b of bubbles) if (b.state !== 'gone') { b.state = 'leave'; b.leaveAt = t; b.fast = true; }
+    for (const w of words) if (w.state !== 'gone') { w.state = 'leave'; w.leaveAt = t; w.fast = true; }
     result.classList.remove('on');
-    selected = [];
+    selected = []; drag = null;
     setState('idle');
+    music.stop(1800);
     setTimeout(() => { if (state === 'idle') root.classList.remove('on'); }, 900);
   }
   function dismiss() {
@@ -212,108 +239,101 @@ export function createWordGame({ camera, canvas, sets, decoys, decoysPerRound = 
   }
 
   // ---------------------------------------------------------------- each frame
-  const warpData = new Float32Array(BUBBLES * 4);
   function update(dt) {
     if (!root.classList.contains('on')) return;
     measure();
     t += dt;
-    const s = safe();
     const steps = Math.max(1, Math.ceil(dt / (1 / 120)));
     const h = dt / steps;
     for (let k = 0; k < steps; k++) {
-      for (const b of bubbles) {
-        if (b.state === 'wait') { if (t >= b.born) b.state = 'rise'; else continue; }
-        if (b.state === 'gone' || b.state === 'pop') continue;
-        const age = t - b.born;
-        let ax = 0, ay = 0, az = 0;
-        if (b.state === 'rise' || b.state === 'rest') {
-          // toward its resting place, softly (a little under-damped: a gentle overshoot and settle),
-          // wavering like an ember as it goes, and never quite still
-          const wob = b.state === 'rise' ? 1 : 0.35;
-          const tx = b.tx + Math.sin(t * 0.37 + b.phase) * 0.018;
-          const ty = b.ty + Math.sin(t * 0.29 + b.phase * 1.7) * 0.014;
-          const kk = 1.25, c = 1.7;
-          ax = (tx - b.x) * kk - b.vx * c + Math.sin(age * 1.9 + b.phase) * 0.07 * wob;
-          ay = (ty - b.y) * kk - b.vy * c + Math.sin(age * 2.6 + b.phase * 2) * 0.03 * wob;
-          az = (b.tz - b.z) * 0.6 - b.vz * 1.3;
-          if (b.state === 'rise' && Math.hypot(b.tx - b.x, b.ty - b.y) < 0.03) b.state = 'rest';
-        } else if (b.state === 'solved') {
-          // glow, then draw together and fade, rising a little
-          const a = t - b.solvedAt;
-          const pull = smooth((a - 0.5) / 1.2);
-          ax = (b.gx - b.x) * 2.2 * pull - b.vx * 2;
-          ay = (b.gy - b.y) * 2.2 * pull - b.vy * 2 + 0.03;
-          az = -b.vz;
-        } else if (b.state === 'leave') {
-          // up and away, toward the ceiling, and further off
-          ay = (b.fast ? 0.9 : 0.35) - b.vy * 0.6;
-          az = 0.4 - b.vz * 0.5;
-          ax = Math.sin(t * 1.3 + b.phase) * 0.03 - b.vx * 0.8;
+      // (rising words pass freely between the others: only words at rest push one another)
+      const floating = words.filter((w) => w.state === 'rest');
+      // like poles of magnets: words push one another apart when they come close, never touching;
+      // the push grows quickly as they near, and fades to nothing a little way off
+      const push = new Map(floating.map((w) => [w, [0, 0]]));
+      for (let i = 0; i < floating.length; i++) {
+        for (let j = i + 1; j < floating.length; j++) {
+          const a = floating[i], b = floating[j];
+          const ax = (a.w * a.scale + b.w * b.scale) / 2 + 14, ay = (a.h * a.scale + b.h * b.scale) / 2 + 12;
+          const dx = (b.x - a.x) / ax, dy = (b.y - a.y) / ay;
+          const r = Math.hypot(dx, dy);
+          if (r >= 1.15) continue;
+          const f = 2600 * (1.15 - r) ** 2 / Math.max(r, 0.05);
+          const fx = dx * f, fy = dy * f * 0.8;
+          push.get(a)[0] -= fx; push.get(a)[1] -= fy;
+          push.get(b)[0] += fx; push.get(b)[1] += fy;
         }
-        b.vx += ax * h; b.vy += ay * h; b.vz += az * h;
-        b.x += b.vx * h; b.y += b.vy * h; b.z += b.vz * h;
-        b.z = Math.max(0.6, b.z);
       }
-      // kept apart on screen: a soft bounce when two touch
-      const act = bubbles.filter((b) => b.state === 'rise' || b.state === 'rest');
-      const P = act.map((b) => { const p = project(b); p.r *= b.grow; return p; });
-      for (let i = 0; i < act.length; i++) {
-        for (let j = i + 1; j < act.length; j++) {
-          const A = P[i], B = P[j];
-          const dx = B.px - A.px, dy = B.py - A.py;
-          const d = Math.hypot(dx, dy) || 0.01;
-          const min = A.r + B.r + 5;
-          if (d >= min) continue;
-          const nx = dx / d, ny = dy / d, push = (min - d) * 0.5;
-          const a = act[i], bb = act[j];
-          // positions (screen pixels -> metres at each one's depth; screen y is down)
-          a.x -= (nx * push * a.z) / f; a.y += (ny * push * a.z) / f;
-          bb.x += (nx * push * bb.z) / f; bb.y -= (ny * push * bb.z) / f;
-          A.px -= nx * push; A.py -= ny * push; B.px += nx * push; B.py += ny * push;
-          // velocities, along the line between them, with a little bounce
-          const vax = (a.vx / a.z) * f, vay = -(a.vy / a.z) * f, vbx = (bb.vx / bb.z) * f, vby = -(bb.vy / bb.z) * f;
-          const vn = (vbx - vax) * nx + (vby - vay) * ny;
-          if (vn < 0) {
-            const J = (-(1 + 0.4) * vn) / 2;
-            a.vx -= (J * nx * a.z) / f; a.vy += (J * ny * a.z) / f;
-            bb.vx += (J * nx * bb.z) / f; bb.vy -= (J * ny * bb.z) / f;
+      for (const w of words) {
+        if (w.state === 'wait') { if (t >= w.born) w.state = 'rise'; else continue; }
+        if (w.state === 'gone') continue;
+        if (drag?.w === w && drag.moved) {
+          // held: follows the finger closely but not rigidly
+          const k2 = 1 - Math.exp(-h / 0.045);
+          const nx = w.x + (drag.px - w.x) * k2, ny = w.y + (drag.py - w.y) * k2;
+          w.vx = (nx - w.x) / h; w.vy = (ny - w.y) / h; w.x = nx; w.y = ny;
+          continue;
+        }
+        let ax = 0, ay = 0;
+        if (pressable(w)) {
+          // toward its resting place (no overshoot), hovering there a little
+          const bob = w.state === 'rest' ? 1 : 0.4;
+          const hx = w.hx + Math.sin(t * 0.41 + w.phase) * 2.2 * bob;
+          const hy = w.hy + Math.sin(t * 0.33 + w.phase * 1.7) * 3.2 * bob;
+          const kk = 3.2, c = 3.4;
+          ax = (hx - w.x) * kk - w.vx * c;
+          ay = (hy - w.y) * kk - w.vy * c;
+          if (w.state === 'rise') ax += Math.sin((t - w.born) * 1.7 + w.phase) * 14;      // a slow sway as it rises
+          if (w.state === 'rise' && Math.hypot(w.hx - w.x, w.hy - w.y) < 6) w.state = 'rest';
+          const [px, py] = push.get(w) ?? [0, 0];
+          ax += px; ay += py;
+          // pushed aside, a word stays where it was pushed to
+          if (Math.hypot(px, py) > 40 && w.state === 'rest') {
+            const rel = 1 - Math.exp(-h / 0.12);
+            w.hx += (w.x - w.hx) * rel; w.hy += (w.y - w.hy) * rel;
           }
+        } else if (w.state === 'leave' || w.state === 'fade') {
+          ay = -(w.fast ? 60 : 26) - w.vy * 1.5; ax = -w.vx * 1.5;
+        }
+        if (w.state !== 'solved') {
+          w.vx += ax * h; w.vy += ay * h;
+          w.x += w.vx * h; w.y += w.vy * h;
+        }
+        if (pressable(w) && w.state === 'rest') {
+          const [x, y] = keepIn(w, w.x, w.y);
+          if (x !== w.x) { w.x = x; w.vx = 0; } if (y !== w.y) { w.y = y; w.vy = 0; }
+          const [hx, hy] = keepIn(w, w.hx, w.hy); w.hx = hx; w.hy = hy;
         }
       }
-      // and kept in view, once risen into it
-      act.forEach((b, i) => {
-        const p = P[i];
-        if (!b.entered && p.py + p.r < s.y1) b.entered = true;
-        const lim = (lo, hi, v) => Math.min(hi, Math.max(lo, v));
-        const px = lim(s.x0 + p.r, s.x1 - p.r, p.px);
-        const py = b.entered ? lim(s.y0 + p.r, s.y1 - p.r, p.py) : Math.max(s.y0 + p.r, p.py);
-        if (px !== p.px) { b.x = ((px - W / 2) * b.z) / f; b.vx *= -0.3; }
-        if (py !== p.py) { b.y = (-(py - H / 2) * b.z) / f; b.vy *= -0.3; }
-      });
     }
     // draw
-    warpData.fill(0);
-    let n = 0;
-    for (const b of bubbles) {
-      if (b.state === 'gone' || b.state === 'wait') { b.el.style.opacity = '0'; continue; }
-      b.grow += (b.growTo - b.grow) * (1 - Math.exp(-dt / 0.18));
-      const p = project(b);
-      if (b.base === undefined) b.base = (b.rw / b.tz) * f;     // the element's own radius, in pixels
-      let alpha = Math.min(1, (t - b.born) / 0.6);
-      if (b.state === 'solved') alpha = 1 - smooth((t - b.solvedAt - 0.8) / 1.2);
-      if (b.state === 'leave') alpha = 1 - smooth((t - b.leaveAt) / (b.fast ? 0.7 : 1.8));
-      if (b.state === 'pop') alpha = 1;
-      if (alpha <= 0.001 && (b.state === 'leave' || b.state === 'solved')) { b.state = 'gone'; b.el.remove(); continue; }
-      const sc = (p.r / b.base) * b.grow;
-      b.el.style.width = b.el.style.height = `${(b.base * 2).toFixed(1)}px`;
-      b.el.style.transform = `translate(${(p.px - b.base).toFixed(1)}px, ${(p.py - b.base).toFixed(1)}px) scale(${sc.toFixed(4)})`;
-      b.el.style.fontSize = `${Math.max(13, Math.min(21, b.base * 0.38)).toFixed(1)}px`;
-      if (b.state !== 'pop') b.el.style.opacity = alpha.toFixed(3);
-      if (n < BUBBLES && b.state !== 'pop' && p.py - p.r < H) {
-        warpData.set([p.px / W, p.py / H, p.r * b.grow * 0.97, 0.16 * alpha], n * 4); n++;
+    for (const w of words) {
+      if (w.state === 'wait' || w.state === 'gone') continue;
+      let alpha = w.alphaTo * smooth((t - w.born) / 1.3);
+      let extra = 1;
+      if (w.state === 'solved') {
+        // glide together (quick, eased), glow, then lift a little and fade
+        const a = t - w.solvedAt;
+        const g = easeOut(a / 0.42);
+        w.x = w.from[0] + (w.gx - w.from[0]) * g;
+        w.y = w.from[1] + (w.gy - w.from[1]) * g - 14 * smooth((a - 0.75) / 0.55);
+        extra = 1 + 0.08 * Math.sin(Math.PI * smooth((a - 0.3) / 0.6));
+        alpha = 1 - smooth((a - 0.85) / 0.5);
+        w.scale = 1;
+        if (a > 1.4) { w.state = 'gone'; w.el.remove(); continue; }
+      } else {
+        w.scale += (w.scaleTo - w.scale) * (1 - Math.exp(-dt / 0.35));
+        if (w.state === 'leave') alpha *= 1 - smooth((t - w.leaveAt) / (w.fast ? 0.7 : 1.8));
+        if (w.state === 'fade') alpha *= 1 - smooth((t - w.fadeAt) / 0.9);
+        if ((w.state === 'leave' || w.state === 'fade') && alpha <= 0.002) { w.state = 'gone'; w.el.remove(); continue; }
       }
+      const held = drag?.w === w && drag.moved;
+      w.lift += ((held ? 1 : 0) - w.lift) * (1 - Math.exp(-dt / 0.12));
+      const sc = w.scale * extra * (1 + 0.06 * w.lift);
+      w.el.style.transform = `translate(${(w.x - w.w / 2).toFixed(1)}px, ${(w.y - w.h / 2).toFixed(1)}px) scale(${sc.toFixed(4)})`;
+      w.el.style.opacity = alpha.toFixed(3);
+      w.el.style.zIndex = held ? '3' : w.state === 'solved' ? '2' : w.strikes ? '0' : '1';
     }
-    warp(warpData);
   }
 
   return {

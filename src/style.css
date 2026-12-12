@@ -139,49 +139,47 @@ body.in-words #controls { display: none; }
 }
 #words.playing::before { opacity: 1; }
 
-/* a bubble of glass, lit by the fire from the left: pale and clear in the middle, the rim drawn
-   darker on the shadowed side, a bright window of reflected flame, a dark word inside */
-#words .bubble {
-  position: absolute; left: 0; top: 0; margin: 0; padding: 0; border: 0; border-radius: 50%;
-  display: grid; place-items: center; transform-origin: 50% 50%; will-change: transform, opacity;
-  appearance: none; cursor: pointer; pointer-events: auto; opacity: 0;
-  color: var(--ink); font-family: var(--fell); font-style: italic; letter-spacing: 0.01em;
-  background:
-    radial-gradient(circle at 36% 30%, rgba(255, 251, 238, 0.66) 0%, rgba(253, 240, 214, 0.52) 42%, rgba(240, 214, 172, 0.44) 70%,
-      rgba(150, 104, 60, 0.55) 90%, rgba(58, 38, 20, 0.78) 100%);
-  box-shadow:
-    inset 6px 7px 12px rgba(255, 252, 240, 0.55), inset -8px -10px 16px rgba(92, 58, 28, 0.45),
-    0 9px 18px rgba(0, 0, 0, 0.38), 0 0 26px rgba(255, 196, 128, 0.22);
-  transition: background 0.3s ease, color 0.3s ease, box-shadow 0.4s ease, scale 0.35s ease;
+/* a word on a small inked plaque, floating in the dark: a dark ground, a fine double rule in cream, the
+   word in cream, lowercase and plain to read */
+#words .word {
+  position: absolute; left: 0; top: 0; margin: 0; padding: 9px 18px 11px; border: 0; border-radius: 0;
+  transform-origin: 50% 50%; will-change: transform, opacity; appearance: none; cursor: grab;
+  pointer-events: auto; opacity: 0; touch-action: none; white-space: nowrap;
+  color: #efe6d2; background: rgba(20, 16, 12, 0.84);
+  font: 21px/1.1 var(--fell); letter-spacing: 0.02em;
+  box-shadow: inset 0 0 0 3px rgba(20, 16, 12, 0.84), inset 0 0 0 4px rgba(236, 224, 200, 0.62),
+    0 0 0 1px rgba(236, 224, 200, 0.5), 0 6px 18px rgba(0, 0, 0, 0.45);
+  transition: color 0.22s ease, background-color 0.22s ease, box-shadow 0.3s ease, filter 0.4s ease;
 }
-#words .bubble::before, #words .bubble::after {
-  content: ""; position: absolute; border-radius: 50%; pointer-events: none;
-  background: rgba(255, 255, 255, 0.92); filter: blur(0.4px);
+#words .word span { position: relative; display: block; }
+#words .word.glow { overflow: hidden; }
+#words .word:focus-visible { outline: 2px solid #efe6d2; outline-offset: 3px; }
+#words .word.held { cursor: grabbing; }
+/* chosen: the colours turned over, the plaque pale and the word dark */
+#words .word.chosen {
+  color: var(--ink); background: rgba(239, 230, 210, 0.95);
+  box-shadow: inset 0 0 0 3px rgba(239, 230, 210, 0.95), inset 0 0 0 4px rgba(29, 25, 21, 0.7),
+    0 0 0 1px rgba(29, 25, 21, 0.4), 0 6px 18px rgba(0, 0, 0, 0.45);
 }
-#words .bubble::before { left: 19%; top: 15%; width: 15%; height: 9%; rotate: -38deg; }
-#words .bubble::after { left: 33%; top: 11%; width: 6%; height: 5%; opacity: 0.85; }
-#words .bubble span { position: relative; padding: 0 8%; line-height: 1; text-shadow: 0 0 5px rgba(255, 248, 228, 0.95), 0 0 1px rgba(255, 248, 228, 1); }
-#words .bubble:focus-visible { outline: 2px solid var(--paper); outline-offset: 3px; }
-/* chosen: turned dark, the word pale, still a little clear */
-#words .bubble.chosen {
-  color: #f6efe0;
-  background:
-    radial-gradient(circle at 36% 30%, rgba(78, 64, 50, 0.66) 0%, rgba(34, 28, 22, 0.74) 55%, rgba(12, 9, 6, 0.86) 100%);
-  box-shadow: inset 5px 6px 12px rgba(255, 230, 190, 0.22), inset -8px -10px 16px rgba(0, 0, 0, 0.5),
-    0 9px 18px rgba(0, 0, 0, 0.4), 0 0 22px rgba(255, 196, 128, 0.25);
+/* wrong: further back, a little dimmer (the scale and opacity come from the script) */
+#words .word.far { filter: brightness(0.86); }
+/* connected: a warm glow swells round the three as they meet, and a light passes along them */
+#words .word.glow {
+  color: var(--ink); background: rgba(250, 240, 214, 0.98);
+  box-shadow: inset 0 0 0 3px rgba(250, 240, 214, 0.98), inset 0 0 0 4px rgba(150, 100, 40, 0.6),
+    0 0 26px 6px rgba(255, 214, 150, 0.75), 0 0 60px 14px rgba(255, 190, 110, 0.32);
+  transition: background-color 0.25s ease, box-shadow 0.45s ease;
 }
-#words .bubble.chosen span { text-shadow: 0 0 4px rgba(0, 0, 0, 0.6); }
-/* connected: a glow, then gone */
-#words .bubble.glow {
-  color: var(--ink);
-  background: radial-gradient(circle at 40% 36%, rgba(255, 253, 244, 0.95), rgba(255, 232, 186, 0.8) 60%, rgba(214, 150, 70, 0.7) 100%);
-  box-shadow: 0 0 34px 12px rgba(255, 214, 150, 0.8), 0 0 80px 20px rgba(255, 190, 110, 0.35), inset 0 0 14px rgba(255, 255, 255, 0.7);
-  transition: background 0.4s ease, box-shadow 0.4s ease;
+#words .word.glow span::after {
+  content: ""; position: absolute; inset: -12px -24px; pointer-events: none;
+  background: linear-gradient(100deg, transparent 30%, rgba(255, 252, 238, 0.9) 50%, transparent 70%);
+  mix-blend-mode: screen; translate: -120% 0; animation: words-sheen 0.7s 0.32s ease-out forwards;
 }
-/* wrong twice: it pops */
-#words .bubble.pop { scale: 1.65; opacity: 0 !important; transition: scale 0.32s cubic-bezier(0.2, 0.8, 0.3, 1), opacity 0.32s ease-out; }
-#words .bubble.nudge { animation: words-nudge 0.36s ease; }
+@keyframes words-sheen { to { translate: 120% 0; } }
+#words .word.nudge { animation: words-nudge 0.36s ease; }
 @keyframes words-nudge { 25% { translate: -5px 0; } 50% { translate: 4px 0; } 75% { translate: -2px 0; } }
+#words .word.gone { pointer-events: none; }
+@media (min-width: 760px) { #words .word { font-size: 23px; padding: 10px 20px 12px; } }
 
 #words .close {
   position: absolute; top: calc(env(safe-area-inset-top) + 12px); right: calc(env(safe-area-inset-right) + 12px);
@@ -212,4 +210,4 @@ body.in-words #controls { display: none; }
   border: 1px solid var(--ink); border-radius: 0; padding: 7px 18px 8px; font: italic 18px/1.2 var(--fell);
 }
 #words .again:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
-@media (prefers-reduced-motion: reduce) { #words .bubble.nudge, #words .count.tick { animation: none; } }
+@media (prefers-reduced-motion: reduce) { #words .word.nudge, #words .count.tick, #words .word.glow span::after { animation: none; } }

@@ -204,17 +204,24 @@ Each material carries `ink_albedo` (paper 1 … ink 0) and `ink_pattern`, a patt
   on it, no lamp: the fire lights it). Under the Dartmoor map by the hall door stands a chest of four drawers
   with its lamp.
 - **The word game (in the chair, `src/engine/wordgame.js`):** sitting down, you read "Connect three words,
-  while you can." while the game loads. Then the caption fades and the lamps go out: indoors only the fire
-  lights the room (`ink.dim`: the light left is the fire's share of the bake, the candles and lamp-glass go
-  dark), while the street outside stays as it was. The dial, the quick places and pressing the room are put
-  away; the X at the top right ends the game.
-  - Words rise from the bottom of the view in bubbles, like embers, drifting up and away in perspective,
-    bumping gently, and come to rest scattered about the view, a few a little nearer. Each bubble is lit by
-    the fire, with its word dark inside it, and bends what is behind it like a lens (`bubbleWarp`, drawn in
-    the outline pass).
-  - Press a word and its bubble turns dark, the word pale. A second and third word that belong with it turn
-    too; the three glow, fade, and the count at the bottom goes up (1 / 5). A word that does not belong sends
-    the chosen ones back, each a size larger; a word wrong twice pops.
+  while you can." while the game and its music load. Then the caption fades, your gaze lifts toward the
+  ceiling, and the lamps go out: indoors only the fire lights the room (`ink.dim`: the light left is the
+  fire's share of the bake, the candles and lamp-glass go dark), while the street outside stays as it was.
+  The dial, the quick places and pressing the room are put away; the X at the top right ends the game.
+  - The music is Satie's *Gymnopédie no. 1* (1888), played by Robin Alciatore, a public-domain recording from
+    Musopen on Wikimedia Commons
+    (https://commons.wikimedia.org/wiki/File:Erik_Satie_-_gymnopedies_-_la_1_ere._lent_et_douloureux.ogg),
+    converted to AAC for `public/audio/thinking.m4a`. It fades in as the lamps go out and out as they come
+    back (`src/engine/ambient.js`, through Web Audio so the fades work on iOS too).
+  - The words fade in below and drift up into the dark, each on a small inked plaque (a dark ground, a fine
+    cream double rule, the word in plain lowercase), and come to rest in mid-air, hovering a little.
+  - Tap a word and its plaque turns pale, the word dark. A second and third word that belong with it turn
+    too; the three glide together into a row, glow, a light passes along them, and they are gone, and the
+    count at the bottom goes up (1 / 5). A word that does not belong sends the chosen ones back, each
+    receding a little further from the front, smaller and dimmer, but still easy to read and press; a word
+    wrong a third time fades away.
+  - Hold a word to drag it about. The others give way before it like the like poles of magnets, and stay
+    where they are pushed to; the word rests where you let it go.
   - When no set of three is left whole, the round ends: what is left drifts away, the lamps come back on, and
     a message in the middle says how many you made, with Play again under it. Moving anywhere puts it away.
     Play again brings back only the sets not yet made, with fresh decoys among them.

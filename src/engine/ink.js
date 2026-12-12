@@ -18,7 +18,6 @@ import {
   time, mrt, output, normalView, packNormalToRGB, unpackRGBToNormal, pass, screenUV, screenSize,
   perspectiveDepthToViewZ, cameraNear, cameraFar, hash, length, log2, exp2,
   modelWorldMatrix, modelWorldMatrixInverse, cameraPosition, mod, normalize, asin, atan, positionView,
-  uniformArray,
 } from 'three/tsl';
 
 export const PAT = {
@@ -58,10 +57,6 @@ export const inkParams = {
   dim: uniform(0),
 };
 
-// Bubbles of glass floating in front of the drawing (the word game): each bends what is behind it
-// like a lens. xy: centre (0..1 across and down the screen), z: radius in CSS pixels, w: strength.
-export const BUBBLES = 24;
-export const bubbleWarp = uniformArray(Array.from({ length: BUBBLES }, () => new THREE.Vector4(0, 0, 0, 0)), 'vec4');
 
 // ----------------------------------------------------------------------------- pen strokes
 // hash() takes an unsigned seed, so keep the inputs positive
@@ -338,26 +333,10 @@ export function createInkPipeline(renderer, scene, camera) {
   const idsTex = scenePass.getTextureNode('ids');
   const depthTex = scenePass.getTextureNode('depth');
   const lineWidth = uniform(1.0);
-  const bubbleSize = uniform(new THREE.Vector2(1, 1));          // the canvas in CSS pixels
 
   const debug = uniform(0);   // 0 final, 1 colour, 2 edges, 3 normals, 4 ids
   pipeline.outputNode = Fn(() => {
-    // glass bubbles in front of the drawing bend what is behind them, like a lens: magnified in the
-    // middle, drawn sharply round toward the rim
-    const pxs = screenUV.mul(screenSize);
-    const scale = screenSize.x.div(max(bubbleSize.x, 1));            // render pixels per CSS pixel
-    let warp = vec2(0);
-    for (let i = 0; i < BUBBLES; i++) {
-      const bb = bubbleWarp.element(i);
-      const c = bb.xy.mul(screenSize);
-      const R = bb.z.mul(scale).max(1e-3);
-      const d = pxs.sub(c).div(R);
-      const r2 = dot(d, d);
-      const inside = smoothstep(1.0, 0.97, r2);
-      const k = float(1).sub(r2).max(0).sqrt();                       // a sphere's thickness
-      warp = warp.add(pxs.sub(c).mul(k.mul(bb.w).negate()).mul(inside));
-    }
-    const uvc = pxs.add(warp).div(screenSize);
+    const uvc = screenUV;
     // a slow wobble so outlines look drawn, not ruled
     const wob = vec2(sin(uvc.y.mul(83.0).add(uvc.x.mul(7.0))), sin(uvc.x.mul(71.0).add(uvc.y.mul(5.0)))).mul(0.22);
     const px = vec2(1).div(screenSize).mul(lineWidth);
@@ -397,5 +376,5 @@ export function createInkPipeline(renderer, scene, camera) {
     return vec4(dbg, 1);
   })();
 
-  return { pipeline, lineWidth, debug, bubbleSize };
+  return { pipeline, lineWidth, debug };
 }

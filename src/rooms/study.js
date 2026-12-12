@@ -162,6 +162,7 @@ export default {
       { name: 'the violin', words: ['bow', 'string', 'rosin'] },
       { name: 'the clock', words: ['pendulum', 'chime', 'hour'] },
     ],
+    music: 'audio/thinking.m4a',           // Satie, Gymnopédie no. 1 (see README)
     decoys: ['glove', 'umbrella', 'raven', 'ledger', 'spectacles', 'thimble', 'cobweb', 'bonnet', 'satchel', 'pigeon', 'button', 'turnip'],
   },
   performance: { hotspot: 'violin', station: 'violin', instrument: 'Violin', bow: 'Violin_Bow', audio: 'audio/violin.mp3' },

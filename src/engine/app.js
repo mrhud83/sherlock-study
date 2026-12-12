@@ -17,7 +17,8 @@ import * as THREE from 'three/webgpu';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { KTX2Loader } from 'three/addons/loaders/KTX2Loader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
-import { createInkMaterial, createInkPipeline, inkParams, PAPER, bubbleWarp } from './ink.js';
+import { createInkMaterial, createInkPipeline, inkParams, PAPER } from './ink.js';
+import { createMusic } from './ambient.js';
 import { createPortal } from './portal.js';
 import { createFigures } from './figures.js';
 import { planWalk, stepWalk, createRoam } from './walk.js';
@@ -219,13 +220,15 @@ export async function start(room) {
   // Sitting down, one reads the caption while the game loads; then the caption fades, the lamps go
   // out (the fire burns on), and the words rise. While it is played one cannot walk off: the X ends it.
   let words = null, wordsLoading = null, lightsWant = 0, thinkUp = 0;   // thinkUp: 0..1, the gaze lifted to think
+  // its music, primed by the first touch or key (browsers let sound start only from one)
+  const thinking = createMusic(room.wordGame?.music ? `${BASE}${room.wordGame.music}${V}` : null);
+  for (const ev of ['pointerdown', 'keydown']) addEventListener(ev, () => thinking.prime(), { once: true, capture: true });
   const wordsLocked = () => !!words?.playing;
   function startWords() {
     const at = current;
     wordsLoading ??= import('./wordgame.js').then(({ createWordGame }) => {
       words = createWordGame({
-        camera, canvas, ...room.wordGame,
-        warp: (data) => { const a = bubbleWarp.array; for (let i = 0; i < a.length; i++) a[i].fromArray(data, i * 4); },
+        canvas, ...room.wordGame, music: thinking,
         onState: (st) => {
           lightsWant = st === 'playing' ? 1 : 0;
           document.body.classList.toggle('in-words', st === 'playing');
@@ -234,8 +237,10 @@ export async function start(room) {
       });
       return words;
     });
+    thinking.load();
     const read = new Promise((r) => setTimeout(r, 2600));      // long enough to read the caption
-    Promise.all([wordsLoading, read, document.fonts?.ready]).then(([g]) => {
+    const heard = Promise.race([thinking.ready, new Promise((r) => setTimeout(r, 7000))]);
+    Promise.all([wordsLoading, read, heard, document.fonts?.ready]).then(([g]) => {
       if (current !== at || walk || g.playing) return;            // walked off meanwhile
       ui.hideCaption();
       g.begin();
@@ -441,7 +446,6 @@ export async function start(room) {
     camera.aspect = w / h;
     // outlines a little under a CSS pixel wide: fine pen, not a felt tip
     ink.lineWidth.value = Math.max(0.75, renderer.getPixelRatio() * 0.55);
-    ink.bubbleSize.value.set(w, h);
   }
   new ResizeObserver(resize).observe(canvas);
   resize();
