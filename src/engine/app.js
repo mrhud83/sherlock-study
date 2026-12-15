@@ -24,6 +24,8 @@ import { createFigures } from './figures.js';
 import { planWalk, stepWalk, createRoam } from './walk.js';
 import { createPerformance, pivoted } from './performance.js';
 import { createControls } from './controls.js';
+import { drawFurniture } from './drawn-furniture.js';
+import { alignLoosePages } from './page-lettering.js';
 import { catCollision } from './cat-collision.js';
 import { createCat } from './cat.js';
 import { createTour } from './tour.js';
@@ -164,6 +166,8 @@ export async function start(room) {
     pickables.push(o);
   });
 
+  alignLoosePages(pickables);
+  drawFurniture(scene, pickables);
   room.addArchitecture?.(gltf.scene, scene, createInkMaterial({
     lightmap: null, lightScale: 0.82, patterns, decals, atlas, letter: null,
   }));
@@ -217,8 +221,7 @@ export async function start(room) {
     const fromFov = view.raw ? view.fov : fovFor(view.fov, look.zoom);
     // whatever one was looking at becomes where one is looking from
     const from = { pos: view.pos.clone().add(drift.pos), yaw: view.yaw + look.yaw + drift.yaw, pitch: view.pitch + look.pitch + drift.pitch,
-      yawRate: yawRate + inertia.yaw, pitchRate: pitchRate + inertia.pitch, v: speedNow };
-    inertia.yaw = inertia.pitch = 0;
+      yawRate, pitchRate, v: speedNow };
     drift.yaw = drift.pitch = 0; drift.pos.set(0, 0, 0);
     current = i;
     look.yaw = look.pitch = 0; look.zoom = 1;
@@ -369,7 +372,6 @@ export async function start(room) {
   // pinch: on a touch screen a second finger on the drawing is ignored and the first keeps turning the
   // view. The dial's finger is its own, so one can walk with one finger and look about with another.
   const pointers = new Map();
-  const steer = { x: 0, y: 0, on: false, t: 0 };
   // The same pointing hand turns with the gaze. Rotate its click hotspot with the fingertip.
   const fingerCursors = Array.from({ length: 16 }, (_, i) => {
     const degrees = i * 22.5 + 90;
@@ -381,38 +383,26 @@ export async function start(room) {
   });
   let cursorNow = '';
   function setCursor(c) { if (c !== cursorNow) { cursorNow = c; canvas.style.cursor = c; } }
-  canvas.addEventListener('mouseleave', () => { steer.on = false; });
-  addEventListener('blur', () => { steer.on = false; });
-  const inertia = { yaw: 0, pitch: 0 };
-  let lead = null, down = null, dragV = { yaw: 0, pitch: 0, t: 0 };
+  setCursor(fingerCursors[12]);
+  let lead = null, down = null;
   canvas.addEventListener('pointerdown', (e) => {
     try { canvas.setPointerCapture(e.pointerId); } catch { /* synthetic events */ }
     pointers.set(e.pointerId, { x: e.clientX, y: e.clientY, t: performance.now() });
     if (pointers.size > 1) return;                        // a second finger: ignored
     lead = e.pointerId;
     down = { x: e.clientX, y: e.clientY, t: performance.now(), moved: 0 };
-    inertia.yaw = inertia.pitch = 0;
-    dragV = { yaw: 0, pitch: 0, t: performance.now() };
     intro = null;
     ui.hideHint();
   });
   canvas.addEventListener('pointermove', (e) => {
     const p = pointers.get(e.pointerId);
     if (!p) {
-      if (e.pointerType === 'mouse') {
-        hover(e);
-        // with a mouse, the view leads where the cursor goes: off-centre, it turns that way, faster
-        // the further out it is (no need to press and drag)
-        const r = canvas.getBoundingClientRect();
-        steer.x = ((e.clientX - r.left) / r.width) * 2 - 1; steer.y = ((e.clientY - r.top) / r.height) * 2 - 1;
-        steer.on = true; steer.t = performance.now();
-      }
+      if (e.pointerType === 'mouse') hover(e);
       return;
     }
     if (portal?.busy || walk) { p.x = e.clientX; p.y = e.clientY; return; }
     const now = performance.now();
     const dx = e.clientX - p.x, dy = e.clientY - p.y;
-    const dtm = Math.max(1, now - p.t) / 1000;
     p.x = e.clientX; p.y = e.clientY; p.t = now;
     if (down && e.pointerId === lead) down.moved += Math.abs(dx) + Math.abs(dy);
     if (e.pointerId === lead) {
@@ -420,22 +410,14 @@ export async function start(room) {
       const k = THREE.MathUtils.degToRad(camera.fov) / canvas.clientHeight;
       look.yaw += dx * k;                                   // all the way round, if you like
       const pitch = THREE.MathUtils.clamp(view.pitch + look.pitch + dy * k, -PITCH_LIMIT, PITCH_LIMIT);
-      const dp = pitch - view.pitch - look.pitch;
       look.pitch = pitch - view.pitch;
-      // how fast the drag is going (smoothed), for the momentum after letting go
-      const a = Math.min(1, dtm / 0.06);
-      dragV.yaw += (dx * k / dtm - dragV.yaw) * a;
-      dragV.pitch += (dp / dtm - dragV.pitch) * a;
-      dragV.t = now;
+      if (dx || dy) setCursor(fingerCursors[(Math.round(Math.atan2(dy, dx) / (Math.PI / 8)) + 16) % 16]);
     }
   });
   const up = (e) => {
     if (e.pointerId !== lead) { pointers.delete(e.pointerId); return; }
     const wasTap = down && pointers.size === 1 && down.moved < TAP_PX && performance.now() - down.t < TAP_MS;
-    if (down && down.moved >= TAP_PX && performance.now() - dragV.t < 80) {
-      inertia.yaw = THREE.MathUtils.clamp(dragV.yaw, -4, 4) * 0.55;
-      inertia.pitch = THREE.MathUtils.clamp(dragV.pitch, -3, 3) * 0.4;
-    }
+    setCursor(fingerCursors[12]);
     pointers.delete(e.pointerId); lead = null;
     if (wasTap && e.type === 'pointerup' && !portal?.busy) press(pick(e.clientX, e.clientY));
     down = null;
@@ -491,7 +473,7 @@ export async function start(room) {
     const text = box.querySelector('p');
     const hint = document.querySelector('#hint');
     hint.textContent = controls.coarse ? 'drag to look · the dial to walk · press a thing to go to it'
-      : 'move the cursor to look · W A S D to walk · click a thing to go to it';
+      : 'drag or use arrow keys to look · W A S D to walk · click a thing to go to it';
     let swap = 0;
     return {
       select(i) {
@@ -652,28 +634,10 @@ export async function start(room) {
         arrive();
       }
     }
-    // the cursor leads the eye: past a still middle, the view turns toward it (gently, then faster)
-    if (steer.on && !walk && !portal?.busy && !wordsLocked() && !(intro && tour?.running) && pointers.size === 0) {
-      const dz = 0.3;
-      const rate = (n) => { const a = Math.max(0, Math.abs(n) - dz) / (1 - dz); return Math.sign(n) * a * a; };
-      const ry = rate(steer.x), rp = rate(steer.y);
-      setCursor(ry || rp ? fingerCursors[(Math.round(Math.atan2(rp, ry) / (Math.PI / 8)) + 16) % 16] : fingerCursors[12]);
-      if (ry || rp) {
-        look.yaw -= ry * 1.15 * dt;
-        const pitch = THREE.MathUtils.clamp(view.pitch + look.pitch - rp * 0.7 * dt, -PITCH_LIMIT, PITCH_LIMIT);
-        look.pitch = pitch - view.pitch;
-        if (intro) intro = null;
-      }
-    }
-    else setCursor(fingerCursors[12]);
-    // momentum after a drag: the look carries on a little and slows
-    if (inertia.yaw || inertia.pitch) {
-      look.yaw += inertia.yaw * dt;
-      const pitch = THREE.MathUtils.clamp(view.pitch + look.pitch + inertia.pitch * dt, -PITCH_LIMIT, PITCH_LIMIT);
-      look.pitch = pitch - view.pitch;
-      const f = Math.exp(-dt / 0.32);
-      inertia.yaw *= f; inertia.pitch *= f;
-      if (Math.abs(inertia.yaw) + Math.abs(inertia.pitch) < 0.01) inertia.yaw = inertia.pitch = 0;
+    if (!walk && !portal?.busy && !wordsLocked() && (controls.lookX || controls.lookY)) {
+      intro = null;
+      look.yaw -= controls.lookX * dt * 1.35;
+      look.pitch = THREE.MathUtils.clamp(view.pitch + look.pitch + controls.lookY * dt, -PITCH_LIMIT, PITCH_LIMIT) - view.pitch;
     }
     if (tour && (!intro || !tour.running)) tour.update(now);   // (fading out, if it was cut short)
     if (tour && !intro && tour.running) tour.cancel();

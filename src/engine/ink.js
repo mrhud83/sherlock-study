@@ -236,10 +236,12 @@ export function createInkMaterial({ lightmap, lightScale = 1, patterns, decals, 
     const shade0 = clamp(light.add(lampAdd).add(fireAdd).mul(exposure), 0, 1).pow(mix(inkParams.gamma, inkParams.outdoorGamma, outdoor));
     // Leave the lit planes as bare stock. Only the lowest values take a flat
     // sweep of diluted ink. Black fur, iron and the grate take the full brush.
-    const shadow = smoothstep(0.12, 0.26, shade0).oneMinus();
+    const shadow = smoothstep(0.075, 0.095, shade0).oneMinus();
     const darkStock = mix(color(PAPER), color(0xada39a), shadow.mul(0.55));
     const silhouette = smoothstep(0.045, 0.17, albedo).oneMinus();
     let col = mix(darkStock, color(INK), silhouette);
+    // The bookcase reads as shelves of ink, with a few paper-coloured spines.
+    col = select(is(PAT.BOOK), select(albedo.greaterThan(0.72), color(PAPER), color(0x514447)), col);
     const night = mix(color(0x575362), color(0xb5a6a4), smoothstep(-0.1, 0.85, normalize(positionWorld.sub(cameraPosition)).y).oneMinus());
     col = select(is(PAT.SKY), night, col);
     col = mix(col, color(0x403941), dimIn.mul(fireShare.oneMinus()).mul(0.93));
@@ -311,15 +313,11 @@ export function createInkPipeline(renderer, scene, camera) {
     const eDepth = smoothstep(0.01, 0.035, lap);
 
     const nC = unpackRGBToNormal(normalTex.sample(uvc).xyz);
-    const nDiff = (o) => dot(nC, unpackRGBToNormal(normalTex.sample(at(o)).xyz)).oneMinus();
-    const eNormal = smoothstep(0.12, 0.35, max(max(nDiff(vec2(1, 0)), nDiff(vec2(-1, 0))), max(nDiff(vec2(0, 1)), nDiff(vec2(0, -1)))));
-
     const idC = idsTex.sample(uvc).xy;
     const facing = dot(nC,vec3(-0.45,0.78,0.42));
     const shadowSide = smoothstep(-0.18, 0.48, facing).oneMinus();
-    const crease = smoothstep(0.52, 0.94, eNormal).mul(shadowSide).mul(pressure).mul(0.62);
     // Let the nib lift on the light side; keep the weight on the outer turn.
-    const edge = max(eDepth, crease).mul(idsTex.sample(uvc).z.oneMinus());
+    const edge = eDepth.mul(idsTex.sample(uvc).z.oneMinus());
     const base = colorTex.sample(uvc).xyz;
     const deposit = pressure.mul(0.66).add(0.34).mul(shadowSide.mul(0.36).add(0.64));
     const inked = mix(base, color(INK), edge.mul(deposit));

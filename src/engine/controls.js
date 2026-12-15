@@ -86,7 +86,7 @@ export function createControls({ anchors, onAnchor, onStart }) {
 
   // ---- keys
   const keys = new Set();
-  const MAP = { KeyW: 'f', ArrowUp: 'f', KeyS: 'b', ArrowDown: 'b', KeyA: 'l', KeyD: 'r', ArrowLeft: 'tl', ArrowRight: 'tr', KeyQ: 'tl', KeyE: 'tr' };
+  const MAP = { KeyW: 'f', ArrowUp: 'up', KeyS: 'b', ArrowDown: 'down', KeyA: 'l', KeyD: 'r', ArrowLeft: 'left', ArrowRight: 'right', KeyQ: 'tl', KeyE: 'tr' };
   addEventListener('keydown', (e) => {
     const k = MAP[e.code];
     if (!k || e.metaKey || e.ctrlKey || e.altKey || document.body.classList.contains('diving')) return;
@@ -113,7 +113,9 @@ export function createControls({ anchors, onAnchor, onStart }) {
   return {
     coarse,
     root,
-    get active() { return held !== null || keys.size > 0; },
+    get active() { return held !== null || ['f','b','l','r','tl','tr'].some(k => keys.has(k)); },
+    get lookX() { return Number(keys.has('right')) - Number(keys.has('left')); },
+    get lookY() { return Number(keys.has('up')) - Number(keys.has('down')); },
     get input() {
       let fwd = 0, side = 0, turn = 0, level = 0;
       if (held !== null) {
