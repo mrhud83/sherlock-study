@@ -49,7 +49,7 @@ export async function start(room) {
   const canvas = document.querySelector('#view');
   const forceWebGL = new URLSearchParams(location.search).has('webgl');
   const renderer = new THREE.WebGPURenderer({ canvas, antialias: false, forceWebGL });
-  const pixelRatioCap = matchMedia('(pointer: coarse)').matches ? 1.25 : 1.5;
+  const pixelRatioCap = matchMedia('(pointer: coarse)').matches ? 1 : 1.5;
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, pixelRatioCap));
   renderer.toneMapping = THREE.NoToneMapping;       // it's a drawing: paper is paper
   await renderer.init();
@@ -230,6 +230,7 @@ export async function start(room) {
       walk = planWalk(from, { pos: s.position, yaw: s.yaw, pitch: s.pitch, at: s.atV, sit: !!s.sit, stand: s.stand },
         { obstacles: obstacles ? [...room.obstacles, ...obstacles] : room.obstacles, eye: room.eye, groundHeight: room.groundHeight, stairRoute: room.stairRoute });
       walk.fromFov = fromFov;
+      walk.elapsed = 0;
       view.yaw = from.yaw; view.pitch = from.pitch;
     }
     ui.select(i);
@@ -240,7 +241,6 @@ export async function start(room) {
     lampsFor(s.slug);
     if (room.performance && current === bySlug[room.performance.station] && (pendingPerformance || s.autoplay)) perf?.start();
     pendingPerformance = false;
-    if (s.through) { const at = current; setTimeout(() => { if (current === at && !walk) goTo(bySlug[s.through]); }, s.throughAfter ?? 900); }
     if (room.wordGame && current === bySlug[room.wordGame.station]) startWords();
   }
 
@@ -359,7 +359,9 @@ export async function start(room) {
       if (current === portalStation && !walk) portal.enter(); else goTo(portalStation);
       return;
     }
-    const i = bySlug[slug];
+    const through = STATIONS[bySlug[slug]]?.through;
+    const destination = through && -view.pos.z > -2.65 && !room.groundHeight?.(view.pos.x, -view.pos.z) ? through : slug;
+    const i = bySlug[destination];
     if (i !== undefined && (i !== current || walk)) goTo(i);
   }
 
@@ -620,8 +622,10 @@ export async function start(room) {
     }
     const s = STATIONS[current >= 0 ? current : 0];
     if (walk) {
-      const walking = stepWalk(walk, view, now);
-      const k = Math.min(1, (now - walk.start) / (walk.T * 1000));
+      // Advance smoothly after a late frame instead of jumping ahead on the route.
+      walk.elapsed += Math.min(dt, 0.05);
+      const walking = stepWalk(walk, view, walk.start + walk.elapsed * 1000);
+      const k = Math.min(1, walk.elapsed / walk.T);
       view.raw = true;
       view.fov = THREE.MathUtils.lerp(walk.fromFov, fovFor(s.fov, 1), ease(k));
       if (!walking) {

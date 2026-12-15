@@ -36,7 +36,7 @@ const STATIONS = [
   { slug: 'reference', label: 'The Reference Shelf', pos: [4.88, 3.85, 1.55], at: [4.88, 5.2, 1.42], fov: 46,
     caption: 'Bradshaw, for the trains. The Giant Rat of Sumatra, for another day.' },
   // the door: one walks up to it, it swings open onto the landing, and one goes down and out into the street
-  { slug: 'door', label: 'The Door', pos: [1.5, -1.75, 1.62], at: [1.5, -4.2, 1.2], fov: 62, through: 'street', throughAfter: 1300,
+  { slug: 'door', label: 'The Door', pos: [1.5, -1.75, 1.62], at: [1.5, -4.2, 1.2], fov: 62, through: 'street',
     caption: 'Seventeen steps down to Baker Street. Most visitors never count them.' },
   { slug: 'street', label: 'Baker Street', pos: [8.4, -0.6, -2.63], at: [20.4, 1.4, -2.2], fov: 60,
     caption: 'Baker Street, and the fog coming down. Someone is waiting under the lamp.' },
