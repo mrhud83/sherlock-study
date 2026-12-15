@@ -520,10 +520,14 @@ export async function start(room) {
   function resize() {
     const w = canvas.clientWidth, h = canvas.clientHeight;
     if (!w || !h) return;
-    const full = Math.min(window.devicePixelRatio, 2);
-    const ratio = motionResolution ? Math.min(full, 1.5, Math.sqrt(2200000 / (w * h))) : full;
+    const native = Math.min(window.devicePixelRatio, 2);
+    const desktop = matchMedia('(pointer: fine)').matches;
+    // Give thin engraved lines extra samples on 1x monitors, within a
+    // four-megapixel budget for the additional desktop supersampling.
+    const full = desktop ? Math.max(native, Math.min(1.5, Math.sqrt(4000000 / (w * h)))) : native;
+    const ratio = motionResolution ? Math.min(native, 1.5, Math.sqrt(2200000 / (w * h))) : full;
     if (renderer.getPixelRatio() !== ratio) renderer.setPixelRatio(ratio);
-    inkParams.strokePx.value = 4 * ratio / Math.min(window.devicePixelRatio, 2);
+    inkParams.strokePx.value = 4 * ratio / (desktop ? 2 : native);
     renderer.setSize(w, h, false);
     camera.aspect = w / h;
     // outlines a little under a CSS pixel wide: fine pen, not a felt tip
