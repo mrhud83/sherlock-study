@@ -67,11 +67,32 @@ const fleurTile = svg(256, 256,
   [[64, 64], [192, 192], [-64, 192], [320, 64], [64, 320], [192, -64]]
     .map(([x, y]) => `<g transform="translate(${x},${y}) scale(1.05)">${fleur()}</g>`).join(''));
 
-// ------------------------------------------------------------------ rug sprig (256 tile)
-const sprig = `<path d="M-26,4 C-26,-14 -8,-14 -8,2 C-8,14 8,14 8,2 C8,-14 26,-14 26,4" fill="none" stroke="#000" stroke-width="5" stroke-linecap="round"/><circle cx="0" cy="22" r="4.5" fill="#000"/>`;
-const rugTile = svg(256, 256,
-  [[64, 64], [192, 192], [-64, 192], [320, 64], [64, 320], [192, -64], [320, 320], [-64, -64]]
-    .map(([x, y]) => `<g transform="translate(${x},${y})">${sprig}</g>`).join(''));
+// ------------------------------------------------------------------ rug field (256 tile)
+// An oriental field, as the plate has it: a lattice of lozenges, a rosette at each crossing, a stepped
+// flower in each lozenge, the ground between closely ruled, so the rug reads darker than the boards.
+const rugRosette = (x, y, r) => {
+  let g = `<circle cx="${x}" cy="${y}" r="${r * 0.32}" fill="#000"/>`;
+  for (let k = 0; k < 8; k++) {
+    const a = k * Math.PI / 4, px = x + Math.cos(a) * r * 0.68, py = y + Math.sin(a) * r * 0.68;
+    g += `<ellipse cx="${px.toFixed(1)}" cy="${py.toFixed(1)}" rx="${(r * 0.26).toFixed(1)}" ry="${(r * 0.14).toFixed(1)}" transform="rotate(${(a * 180 / Math.PI).toFixed(0)} ${px.toFixed(1)} ${py.toFixed(1)})" fill="#000"/>`;
+  }
+  return g;
+};
+const rugFlower = (x, y) => `<path d="M${x},${y - 22} L${x + 8},${y - 8} L${x + 22},${y} L${x + 8},${y + 8} L${x},${y + 22} L${x - 8},${y + 8} L${x - 22},${y} L${x - 8},${y - 8} Z" fill="none" stroke="#000" stroke-width="4"/>
+  <path d="M${x},${y - 9} L${x + 9},${y} L${x},${y + 9} L${x - 9},${y} Z" fill="#000"/>`;
+let rugBody = '';
+// the ground: a close diagonal ruling
+for (let k = -256; k < 512; k += 7) rugBody += `<path d="M${k},0 L${k + 256},256" stroke="#000" stroke-width="1.6"/>`;
+// the lattice: lozenges 128 across, drawn as double lines with white between
+for (const off of [0, 128, 256]) {
+  rugBody += `<path d="M${off - 128},128 L${off},0 L${off + 128},128 L${off},256 Z" fill="none" stroke="#000" stroke-width="12"/>`;
+  rugBody += `<path d="M${off - 128},128 L${off},0 L${off + 128},128 L${off},256 Z" fill="none" stroke="#fff" stroke-width="5"/>`;
+}
+for (const [x, y] of [[0, 0], [256, 0], [0, 256], [256, 256], [128, 128], [0, 128], [256, 128], [128, 0], [128, 256]]) {
+  if ((x + y) % 256 === 0) rugBody += `<circle cx="${x}" cy="${y}" r="24" fill="#fff"/>` + rugRosette(x, y, 24);
+}
+for (const [x, y] of [[128, 64], [128, 192], [64, 128], [192, 128]]) rugBody += `<circle cx="${x}" cy="${y}" r="28" fill="#fff"/>` + rugFlower(x, y);
+const rugTile = svg(256, 256, rugBody);
 
 // ------------------------------------------------------------------ handwritten note (decal)
 // A sheet of small copperplate: a date, a page of notes in a close hand, a word or two struck out,

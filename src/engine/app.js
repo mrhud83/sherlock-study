@@ -17,13 +17,15 @@ import * as THREE from 'three/webgpu';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { KTX2Loader } from 'three/addons/loaders/KTX2Loader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
-import { createInkMaterial, createInkPipeline, inkParams, PAPER } from './ink.js';
+import { createInkMaterial, createInkPipeline, inkParams, PAPER, setEtch } from './ink.js';
 import { createMusic } from './ambient.js';
 import { createPortal } from './portal.js';
 import { createFigures } from './figures.js';
 import { planWalk, stepWalk, createRoam } from './walk.js';
 import { createPerformance, pivoted } from './performance.js';
 import { createControls } from './controls.js';
+import { createCat } from './cat.js';
+import { createTour } from './tour.js';
 import { b } from './coords.js';
 
 const FRAME_ASPECT = 9 / 16;           // stations are composed for portrait
@@ -35,6 +37,9 @@ const THINK_PITCH = 0.4;               // radians the gaze lifts while one sits 
 export async function start(room) {
   const BASE = import.meta.env.BASE_URL;
   const V = `?v=${__ASSET_VERSION__}`;   // cache-bust baked assets per content hash
+  // where a host keeps the big files apart (the artifact host serves 3D models as stored assets), the
+  // page names them in window.__ASSETS: { 'study.glb': '/_blob/…' }
+  const at = (path) => globalThis.__ASSETS?.[path] ?? `${BASE}${path}${V}`;
   for (const [k, v] of Object.entries(room.ink ?? {})) {
     if (!inkParams[k]) continue;
     if (Array.isArray(v)) inkParams[k].value.set(...v); else inkParams[k].value = v;
@@ -72,13 +77,24 @@ export async function start(room) {
   const loadImage = (src) => new Promise((resolve, reject) => {
     const img = new Image(); img.onload = () => resolve(img); img.onerror = reject; img.src = `${BASE}${src}${V}`;
   });
-  const [gltf, patterns, decals, atlas, previews] = await Promise.all([
-    loader.loadAsync(`${BASE}${room.glb}${V}`, (e) => { if (e.total) bar.style.transform = `scaleX(${e.loaded / e.total})`; }),
+  const [gltf, patterns, decals, atlas, previews, catModel] = await Promise.all([
+    loader.loadAsync(at(room.glb), (e) => { if (e.total) bar.style.transform = `scaleX(${e.loaded / e.total})`; }),
     loadPattern('patterns'),
     loadPattern('decals', false),
     loadPattern('atlas', false),
     Promise.all((room.portal?.previews ?? []).map(async (p) => ({ ...p, img: await loadImage(p.src) }))),
+    room.cat?.model ? loader.loadAsync(at(room.cat.model)).catch((e) => { console.warn('cat model', e); return null; }) : null,
   ]);
+  // a look test, if the room has one: a drawing projected onto one object from the opening camera
+  if (room.etch) {
+    try {
+      const [tex, spec] = await Promise.all([texLoader.loadAsync(`${BASE}ink/${room.etch}.png${V}`),
+        fetch(`${BASE}ink/${room.etch}.json${V}`).then((r) => r.json())]);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      const c = spec.camera;
+      setEtch(tex, { cam: c, rect: spec.rect, box: spec.box });   // (both in three.js units)
+    } catch (e) { console.warn('look test not loaded', e); }
+  }
   scene.add(gltf.scene);
   gltf.scene.updateMatrixWorld(true);
 
@@ -147,6 +163,12 @@ export async function start(room) {
     pickables.push(o);
   });
 
+  // ---------------------------------------------------------------- the cat (src/engine/cat.js)
+  const cat = room.cat ? createCat({
+    root: scene, room: room.cat, obstacles: room.obstacles, model: catModel,
+    material: createInkMaterial({ lightmap: null, lightScale: room.ink?.propLight ?? 0.7, patterns, decals, atlas, letter: null }),
+  }) : null;
+
   // ---------------------------------------------------------------- a candle lit on arrival
   // room.lamps: [{station, flame}] — the flame is an unbaked mesh; its light is drawn live by the ink
   const lamps = (room.lamps ?? []).map((l) => {
@@ -213,6 +235,7 @@ export async function start(room) {
     lampsFor(s.slug);
     if (room.performance && current === bySlug[room.performance.station] && (pendingPerformance || s.autoplay)) perf?.start();
     pendingPerformance = false;
+    if (s.through) { const at = current; setTimeout(() => { if (current === at && !walk) fadeTo(s.through); }, s.throughAfter ?? 900); }
     if (room.wordGame && current === bySlug[room.wordGame.station]) startWords();
   }
 
@@ -221,9 +244,14 @@ export async function start(room) {
   // out (the fire burns on), and the words rise. While it is played one cannot walk off: the X ends it.
   let words = null, wordsLoading = null, lightsWant = 0, thinkUp = 0;   // thinkUp: 0..1, the gaze lifted to think
   // its music, primed by the first touch or key (browsers let sound start only from one)
-  const thinking = createMusic(room.wordGame?.music ? `${BASE}${room.wordGame.music}${V}` : null);
+  const thinking = createMusic(room.wordGame?.music ? at(room.wordGame.music) : null);
   for (const ev of ['pointerdown', 'keydown']) addEventListener(ev, () => thinking.prime(), { once: true, capture: true });
   const wordsLocked = () => !!words?.playing;
+  const introEl = document.getElementById('words-intro');
+  if (introEl && room.wordGame) {
+    introEl.querySelector('h2').textContent = room.wordGame.introTitle ?? 'A train of thought';
+    introEl.querySelector('p').textContent = room.wordGame.intro ?? 'Words will drift up out of the dark. Find three that belong together and press them, one after another, to connect the thought.';
+  }
   function startWords() {
     const at = current;
     wordsLoading ??= import('./wordgame.js').then(({ createWordGame }) => {
@@ -240,9 +268,20 @@ export async function start(room) {
     thinking.load();
     const read = new Promise((r) => setTimeout(r, 2600));      // long enough to read the caption
     const heard = Promise.race([thinking.ready, new Promise((r) => setTimeout(r, 7000))]);
-    Promise.all([wordsLoading, read, heard, document.fonts?.ready]).then(([g]) => {
+    Promise.all([wordsLoading, read, heard, document.fonts?.ready]).then(async ([g]) => {
       if (current !== at || walk || g.playing) return;            // walked off meanwhile
-      ui.hideCaption();
+      // first the caption goes and the lamps go down; then, in the dark, a word on how it is played;
+      // it fades as the game's words come up out of the dark
+      const left = () => current !== at || !!walk;
+      ui.hideCaption(); ui.hideHint(); tip.classList.remove('on');
+      document.body.classList.add('words-intro');
+      lightsWant = 1;
+      const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+      await wait(1300);
+      if (!left()) { introEl.classList.add('on'); await wait(3600); }
+      introEl.classList.remove('on');
+      document.body.classList.remove('words-intro');
+      if (left()) { if (!g.playing) lightsWant = 0; return; }
       g.begin();
     });
   }
@@ -269,6 +308,7 @@ export async function start(room) {
   const raycaster = new THREE.Raycaster();
   const ndc = new THREE.Vector2();
   const grown = new THREE.Box3();
+  const CAT_HIT = { slug: '__cat' };
   function pick(clientX, clientY) {
     const r = canvas.getBoundingClientRect();
     ndc.set(((clientX - r.left) / r.width) * 2 - 1, -((clientY - r.top) / r.height) * 2 + 1);
@@ -276,6 +316,8 @@ export async function start(room) {
     raycaster.setFromCamera(ndc, camera);
     const hit = raycaster.intersectObjects(pickables, false)[0];
     const far = hit ? hit.distance : Infinity;
+    const catAt = cat?.pick(raycaster);
+    if (catAt !== null && catAt !== undefined && catAt < far + 0.02) return CAT_HIT;
     let best = null;
     if (hit) {
       for (const h of HOTSPOTS) {
@@ -297,6 +339,7 @@ export async function start(room) {
   }
   function press(h) {
     if (!h) return;
+    if (h === CAT_HIT) { cat.tap(); return; }
     goToSlug(h.slug);
   }
   function goToSlug(slug) {
@@ -321,6 +364,24 @@ export async function start(room) {
   // pinch: on a touch screen a second finger on the drawing is ignored and the first keeps turning the
   // view. The dial's finger is its own, so one can walk with one finger and look about with another.
   const pointers = new Map();
+  const steer = { x: 0, y: 0, on: false, t: 0 };
+  // the cursor shows which way the eye is turning: an inked arrow pointing that way (16 headings), and
+  // the plain hand in the still middle
+  const arrowCursor = (() => {
+    const cache = new Map();
+    return (i) => {
+      if (!cache.has(i)) {
+        const deg = i * 22.5;     // 0: to the right, turning clockwise (screen y is down)
+        const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32"><g transform="rotate(${deg} 16 16)" stroke-linejoin="round" stroke-linecap="round"><path d="M5 16 L21 16 M15 9.5 L23.5 16 L15 22.5" fill="none" stroke="#efe6d2" stroke-width="5.2"/><path d="M5 16 L21 16 M15 9.5 L23.5 16 L15 22.5" fill="none" stroke="#1d1712" stroke-width="2.2"/></g></svg>`;
+        cache.set(i, `url("data:image/svg+xml,${encodeURIComponent(svg)}") 16 16, auto`);
+      }
+      return cache.get(i);
+    };
+  })();
+  let cursorNow = '';
+  function setCursor(c) { if (c !== cursorNow) { cursorNow = c; canvas.style.cursor = c; } }
+  canvas.addEventListener('mouseleave', () => { steer.on = false; });
+  addEventListener('blur', () => { steer.on = false; });
   const inertia = { yaw: 0, pitch: 0 };
   let lead = null, down = null, dragV = { yaw: 0, pitch: 0, t: 0 };
   canvas.addEventListener('pointerdown', (e) => {
@@ -336,7 +397,17 @@ export async function start(room) {
   });
   canvas.addEventListener('pointermove', (e) => {
     const p = pointers.get(e.pointerId);
-    if (!p) { if (e.pointerType === 'mouse') hover(e); return; }
+    if (!p) {
+      if (e.pointerType === 'mouse') {
+        hover(e);
+        // with a mouse, the view leads where the cursor goes: off-centre, it turns that way, faster
+        // the further out it is (no need to press and drag)
+        const r = canvas.getBoundingClientRect();
+        steer.x = ((e.clientX - r.left) / r.width) * 2 - 1; steer.y = ((e.clientY - r.top) / r.height) * 2 - 1;
+        steer.on = true; steer.t = performance.now();
+      }
+      return;
+    }
     if (portal?.busy || walk) { p.x = e.clientX; p.y = e.clientY; return; }
     const now = performance.now();
     const dx = e.clientX - p.x, dy = e.clientY - p.y;
@@ -388,6 +459,7 @@ export async function start(room) {
   document.body.append(tip);
   let hoverAt = 0;
   function labelFor(slug) {
+    if (slug === '__cat') return 'The cat';
     if (room.portal && slug === room.portal.hotspot) return current === portalStation ? 'Read the letter' : STATIONS[portalStation].label;
     if (room.performance && slug === room.performance.hotspot) return current === bySlug[room.performance.station] ? '' : STATIONS[bySlug[room.performance.station]].label;
     return bySlug[slug] === current ? '' : STATIONS[bySlug[slug]]?.label ?? '';
@@ -419,7 +491,7 @@ export async function start(room) {
     const text = box.querySelector('p');
     const hint = document.querySelector('#hint');
     hint.textContent = controls.coarse ? 'drag to look · the dial to walk · press a thing to go to it'
-      : 'drag to look · W A S D to walk · press a thing to go to it';
+      : 'move the cursor to look · W A S D to walk · click a thing to go to it';
     let swap = 0;
     return {
       select(i) {
@@ -479,12 +551,28 @@ export async function start(room) {
   const perf = room.performance ? createPerformance({ root: gltf.scene, names: room.performance, base: BASE }) : null;
   let leaving = false, pendingPerformance = false;
 
+  // the first look round, lighting up the places one can go (room.tour)
+  const tour = room.tour ? createTour({ items: room.tour, stations: STATIONS, bySlug, camera, view, look, renderer }) : null;
+
   const fromHash = bySlug[location.hash.slice(1)];
   const startAt = fromHash ?? bySlug[room.start] ?? 0;
   // ---- the way in (room.entrance): one stands outside the door; it swings open, one walks in to
   // the start, and the door swings to behind one
   const ent = room.entrance;
-  const door = ent ? pivoted(gltf.scene.getObjectByName(ent.door)) : null;
+  // the door (room.door, or the entrance's): it swings open of itself as one comes up to it, so one can
+  // walk straight through, and swings to again behind one
+  const doorCfg = room.door ?? (ent ? { name: ent.door, open: ent.open } : null);
+  const door = doorCfg ? pivoted(gltf.scene.getObjectByName(doorCfg.name)) : null;
+  const doorAt = doorCfg?.at ? b(...doorCfg.at) : null;
+  // a fade to black and back, for going through to somewhere the eye cannot walk (out of the house)
+  const veil = document.createElement('div');
+  veil.style.cssText = 'position:fixed;inset:0;background:#0d0b08;opacity:0;pointer-events:none;transition:opacity 0.7s ease;z-index:50';
+  document.body.appendChild(veil);
+  function fadeTo(slug) {
+    const i = bySlug[slug]; if (i === undefined) return;
+    veil.style.opacity = '1';
+    setTimeout(() => { goTo(i, { instant: true }); setTimeout(() => { veil.style.opacity = '0'; }, 150); }, 750);
+  }
   const doorBase = door ? door.quaternion.clone() : null;
   const doorQ = new THREE.Quaternion(), UP = new THREE.Vector3(0, 1, 0);
   let doorAngle = 0, doorWant = 0, entering = false;
@@ -499,7 +587,11 @@ export async function start(room) {
     setTimeout(() => { if (entering && current < 0 && !walk) goTo(startAt, { obstacles: ent.obstacles }); }, ent.walkAt ?? 2000);
   } else {
     goTo(startAt, { instant: true });
-    if (startAt === (bySlug[room.start] ?? 0) && room.intro) intro = { t0: performance.now() + room.intro.delay, ...room.intro };
+    if (startAt === (bySlug[room.start] ?? 0) && room.intro) {
+      // begun once the frames come steadily (the first ones stall while the shaders compile, and the
+      // loading veil is still lifting), so the first place to light up is not lit unseen
+      intro = { t0: Infinity, pending: 0, ...room.intro };
+    }
   }
   setTimeout(() => controls.show(4200), 900);   // show, once, where one can go
 
@@ -508,7 +600,17 @@ export async function start(room) {
   let lastYaw = 0, lastPitch = 0;
   const ease = (x) => (x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2);
   renderLoop = (now) => {
-    const dt = Math.min(0.1, (now - last) / 1000); last = now;
+    const dt = Math.max(0, Math.min(0.1, (now - last) / 1000)); last = now;
+    if (intro && intro.pending >= 0) {
+      // a compile stall is a frame of a third of a second or more; six frames without one will do,
+      // or, on a slow machine, four seconds from the first frame
+      const gap = now - (intro.prev ?? now);
+      intro.first ??= now; intro.prev = now;
+      intro.pending = gap < 330 ? intro.pending + 1 : 0;
+      if (intro.pending >= 6 || now - intro.first > 4000) {
+        intro.pending = -1; intro.t0 = now + room.intro.delay; tour?.start(intro.t0);
+      }
+    }
     // walking off with the dial or the keys
     if (controls.active && !portal?.busy && !wordsLocked()) wander();
     if (current < 0) {
@@ -532,6 +634,20 @@ export async function start(room) {
         arrive();
       }
     }
+    // the cursor leads the eye: past a still middle, the view turns toward it (gently, then faster)
+    if (steer.on && !walk && !portal?.busy && !wordsLocked() && !(intro && tour?.running) && pointers.size === 0) {
+      const dz = 0.3;
+      const rate = (n) => { const a = Math.max(0, Math.abs(n) - dz) / (1 - dz); return Math.sign(n) * a * a; };
+      const ry = rate(steer.x), rp = rate(steer.y);
+      setCursor(ry || rp ? arrowCursor(((Math.round(Math.atan2(rp, ry) / (Math.PI / 8)) % 16) + 16) % 16) : '');
+      if (ry || rp) {
+        look.yaw -= ry * 1.15 * dt;
+        const pitch = THREE.MathUtils.clamp(view.pitch + look.pitch - rp * 0.7 * dt, -PITCH_LIMIT, PITCH_LIMIT);
+        look.pitch = pitch - view.pitch;
+        if (intro) intro = null;
+      }
+    }
+    else setCursor('');
     // momentum after a drag: the look carries on a little and slows
     if (inertia.yaw || inertia.pitch) {
       look.yaw += inertia.yaw * dt;
@@ -541,7 +657,10 @@ export async function start(room) {
       inertia.yaw *= f; inertia.pitch *= f;
       if (Math.abs(inertia.yaw) + Math.abs(inertia.pitch) < 0.01) inertia.yaw = inertia.pitch = 0;
     }
-    if (intro && now > intro.t0) {
+    if (tour && (!intro || !tour.running)) tour.update(now);   // (fading out, if it was cut short)
+    if (tour && !intro && tour.running) tour.cancel();
+    if (intro && tour?.running) { if (!tour.update(now)) intro = null; }
+    else if (intro && now > intro.t0) {
       // look round in a small clockwise circle (up, to the right, down, to the left), easing out from
       // the view and back into it
       const k = Math.min(1, (now - intro.t0) / intro.duration);
@@ -568,6 +687,7 @@ export async function start(room) {
     updateLamps(now, dt);
     if (door) {
       if (entering && -view.pos.z > ent.closeAfterY) { entering = false; doorWant = 0; }
+      if (!entering && doorAt) doorWant = camera.position.distanceTo(doorAt) < (doorCfg.near ?? 1.7) ? doorCfg.open : 0;
       doorAngle += (doorWant - doorAngle) * (1 - Math.exp(-dt / 0.5));
       door.quaternion.copy(doorBase).premultiply(doorQ.setFromAxisAngle(UP, doorAngle));
     }
@@ -579,6 +699,7 @@ export async function start(room) {
     camera.fov = view.raw ? view.fov : fovFor(view.fov, look.zoom);
     camera.updateProjectionMatrix();
     camera.updateMatrixWorld();
+    cat?.update(dt, now, { camPos: camera.position, target: walk || current >= 0 ? STATIONS[current]?.slug ?? null : null, speed: speedNow });
     portal?.update();
     perf?.update(now);
     ink.pipeline.render();
@@ -588,6 +709,48 @@ export async function start(room) {
   loading.classList.add('done');
   setTimeout(() => loading.remove(), 800);
   console.info(`[${room.name}] ${backend}`);
-  window.__study = { renderer, scene, camera, goTo, goToSlug, inkParams, ink, view, look, portal, STATIONS, pick, figures, perf, controls, lamps,
+  // Dev only: render one still at a fixed size and send it to the dev server (build/shots/<name>.png),
+  // for laying beside the reference (scripts/compare.mjs). The loop is paused while it is taken.
+  //   await __study.shot('entry', { w: 988, h: 673, slug: 'entry', at: [x,y,z] (Blender), fov, frames })
+  async function shot(name, { w = 988, h = 673, pr = 2, slug = null, pos = null, yaw = null, pitch = null,
+    fov = null, at = null, frames = 1, step = 1 / 24, catPose = null } = {}) {
+    renderer.setAnimationLoop(null);
+    renderer.setPixelRatio(pr);
+    renderer.setSize(w, h, false);
+    camera.aspect = w / h;
+    ink.lineWidth.value = Math.max(0.75, pr * 0.55);
+    const s = slug ? STATIONS[bySlug[slug]] : null;
+    if (s) goTo(bySlug[slug], { instant: true });
+    const p = pos ? b(...pos) : view.pos.clone();
+    let y = yaw ?? view.yaw, pt = pitch ?? view.pitch;
+    if (at) { const d = b(...at).sub(p).normalize(); y = Math.atan2(-d.x, -d.z); pt = Math.asin(d.y); }
+    camera.position.copy(p);
+    camera.rotation.set(pt, y, 0, 'YXZ');
+    camera.fov = fov ?? fovFor(s ? s.fov : view.fov, 1);
+    camera.updateProjectionMatrix(); camera.updateMatrixWorld();
+    const { grab, toPNG } = await import('./grab.js');
+    // put the cat where the plate has her (her start: on the mantel, back up), holding still
+    if (catPose && cat?._debug) {
+      const { cat: c, POSES, draw } = cat._debug;
+      const per = room.cat.perches.find((q) => q.name === room.cat.start);
+      Object.assign(c, { x: per.at[0], y: per.at[1], z: per.at[2], heading: THREE.MathUtils.degToRad(room.cat.startFace ?? per.face ?? 0),
+        want: catPose, pose: { ...POSES[catPose] }, speed: 0, gaitW: 0, queue: [], act: null, resting: true });
+      c.queue = [{ t: 0, step(dt) { this.t += dt; return this.t > 4; } }];
+      draw();
+    }
+    let url = null;
+    const t0 = performance.now();
+    for (let i = 0; i < frames; i++) {
+      const now = t0 + (i + 1) * step * 1000;
+      cat?.update(step, now, { camPos: camera.position, target: null, speed: 0 });
+      if (i === frames - 1) url = toPNG(await grab({ renderer, ink }, w * pr, h * pr), w * pr, h * pr);
+    }
+    await fetch(`/__shot?name=${encodeURIComponent(name)}`, { method: 'POST', body: url });
+    resize();
+    renderer.setAnimationLoop(renderLoop);
+    return { name, w, h, fov: camera.fov, pos: camera.position.toArray(), yaw: y, pitch: pt };
+  }
+
+  window.__study = { renderer, scene, camera, goTo, goToSlug, inkParams, ink, view, look, portal, STATIONS, pick, figures, perf, controls, lamps, cat, tour, shot,
     get walk() { return walk; }, get current() { return current; }, get words() { return words; } };
 }

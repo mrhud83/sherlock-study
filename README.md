@@ -270,3 +270,8 @@ The original greybox (`blender/build_study.py`, `sherlock_study_greybox.blend`) 
   Listening Room, QMUL, London (2013). It was published on Wikimedia Commons under CC0 1.0
   (https://commons.wikimedia.org/wiki/File:Bach_Partita_2_-_Allemanda_-_18-04-2013.ogg, via archive.org). It
   was converted to MP3 for `public/audio/violin.mp3`.
+- The cat is based on "Somali Cat Animated ver 1.2"
+  (https://sketchfab.com/3d-models/somali-cat-animated-ver-12-e185c3fd92b64c32b4515a32b29252fc) by DreamNoms
+  (https://sketchfab.com/DreamNoms), licensed under CC BY 4.0. Its textures were removed and it is drawn as a
+  black ink silhouette, with extra poses added on its skeleton.
+- The skulls are "Skull" (ScatteringSkull) by Vladimir Petkovic, from the Khronos glTF Sample Assets, CC0 1.0.

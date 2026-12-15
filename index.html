@@ -6,6 +6,7 @@
     <meta name="theme-color" content="#f2ece0" />
     <meta name="description" content="An explorable pen-and-ink study." />
     <title>The Detective's Study</title>
+    <meta name="claude:search" content="An explorable 3D Victorian study drawn in pen-and-ink etching style, lit by a flickering fire. Move the cursor to look around, press objects to walk to them, sit in the armchair for a word-association game, and watch a black cat wander, jump and arch on the mantel. Like an interactive engraving or a point-and-click room." />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=IM+Fell+English:ital@0;1&family=IM+Fell+English+SC&display=swap" rel="stylesheet" />
@@ -14,6 +15,7 @@
     <main class="plate">
       <canvas id="view" aria-label="Drawing of the study. Drag to look around."></canvas>
       <div id="caption" role="status" aria-live="polite"><p></p></div>
+      <div id="words-intro" role="status" aria-live="polite"><h2></h2><p></p></div>
       <p id="hint">drag to look &middot; press a thing to go to it</p>
     </main>
 

@@ -5,3 +5,10 @@ public/basis/
 .DS_Store
 *.blend1
 __pycache__/
+# saved builds, kept only on this Mac
+releases/
+# not needed to build the site (and not ours to republish)
+art/reference/
+art/exemplars/*.jpg
+art/source/somali_cat/*.zip
+public/ink/etch_chair.*

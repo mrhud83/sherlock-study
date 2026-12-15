@@ -443,7 +443,68 @@ def hurricane_candle(name, loc, c, power=12):
     point_light(f"{name}_Light", (x, y, z + 0.19), power, 0.012, (1.0, 0.72, 0.4))
 
 
+SKULL_SCAN = os.path.join(ROOT, "art", "source", "scattering_skull", "ScatteringSkull.glb")
+_skull_mesh = None
+
+
+def _skull_scan_mesh():
+    """The scanned skull (Khronos glTF sample "ScatteringSkull", Vladimir Petkovic, CC0), read once,
+    cut down from 189k triangles to a few thousand, faced -Y, its base on z = 0, 13 cm across."""
+    global _skull_mesh
+    if _skull_mesh is not None:
+        return _skull_mesh
+    before = set(bpy.data.objects)
+    bpy.ops.import_scene.gltf(filepath=SKULL_SCAN)
+    new = [o for o in bpy.data.objects if o not in before]
+    src = next(o for o in new if o.type == "MESH")
+    bpy.ops.object.select_all(action="DESELECT")
+    src.select_set(True); bpy.context.view_layer.objects.active = src
+    bpy.ops.object.parent_clear(type="CLEAR_KEEP_TRANSFORM")
+    bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
+    dec = src.modifiers.new("cut", "DECIMATE"); dec.ratio = 6500 / max(1, len(src.data.polygons))
+    bpy.ops.object.modifier_apply(modifier=dec.name)
+    me = src.data
+    vs = [v.co.copy() for v in me.vertices]
+    lo = Vector((min(v.x for v in vs), min(v.y for v in vs), min(v.z for v in vs)))
+    hi = Vector((max(v.x for v in vs), max(v.y for v in vs), max(v.z for v in vs)))
+    ctr = (lo + hi) / 2
+    # which end is the face: the teeth and jaw sit low and forward, the vault high and back
+    low = [v for v in vs if v.z < lo.z + 0.25 * (hi.z - lo.z)]
+    fy = sum(v.y for v in low) / len(low) - ctr.y
+    fx = sum(v.x for v in low) / len(low) - ctr.x
+    # turn her so the face looks -Y (the long axis is whichever of x, y the face lies along)
+    if abs(fx) > abs(fy):
+        turn = math.pi / 2 if fx > 0 else -math.pi / 2     # +x face -> -y
+    else:
+        turn = 0.0 if fy < 0 else math.pi
+    width = (hi.y - lo.y) if abs(fx) > abs(fy) else (hi.x - lo.x)
+    k = 0.13 / width
+    R = Matrix.Rotation(turn, 4, "Z")
+    for v in me.vertices:
+        v.co = (R @ ((v.co - Vector((ctr.x, ctr.y, lo.z))) * k).to_4d()).to_3d()
+    me.materials.clear(); me.materials.append(M["bone"])
+    for p_ in me.polygons: p_.use_smooth = True
+    me.name = "SkullScan"
+    for o in new:
+        bpy.data.objects.remove(o, do_unlink=True)
+    _skull_mesh = me
+    return me
+
+
 def skull(name, loc, rot, c):
+    """A human skull from the scan, if it is there; otherwise the sculpted one below."""
+    if not os.path.exists(SKULL_SCAN):
+        return skull_sculpted(name, loc, rot, c)
+    me = _skull_scan_mesh().copy()
+    me.name = name
+    o = bpy.data.objects.new(name, me)
+    c.objects.link(o)
+    o.location = Vector(loc)
+    o.rotation_euler = rot
+    return o
+
+
+def skull_sculpted(name, loc, rot, c):
     """A human skull, a little under life size, facing -Y, sculpted from metaballs so the cranium,
     brow, cheekbones and upper jaw flow into one another, with the orbits, nasal aperture and
     temporal hollows carved out by negative balls; then a separate jaw and two rows of teeth."""

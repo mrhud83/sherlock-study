@@ -12,28 +12,31 @@ import { b } from '../engine/coords.js';
 // Where one can stand (or sit), what one looks at, and the few words shown at the top.
 // sit: true places are seats: one walks to `stand` at standing height, turns round, and sits.
 const STATIONS = [
-  { slug: 'entry', label: 'The Study', pos: [1.55, -1.95, 1.62], at: [6.4, 5.2, 1.35], fov: 62,
+  { slug: 'entry', label: 'The Study', pos: [1.235, -1.796, 1.749], at: [4.04, 2.344, 1.79], fov: 68,   // fitted to the reference plate (scripts/compare.mjs)
     // on a phone (portrait), further left: the whole fireplace, and a little of the window
     portrait: { at: [4.56, 4.37, 1.3], fov: 66 },
-    caption: 'Sherlock’s study. A quarter past 8 in the evening.' },
+    caption: 'Welcome home.' },
   { slug: 'study', label: 'The Study', pos: [3.2, -1.9, 1.95], at: [3.2, 5.2, 1.8], fov: 58,
-    caption: 'Sherlock’s study. A quarter past 8 in the evening.' },
+    caption: 'Welcome home.' },
   { slug: 'chair', label: 'The Chair', short: 'Chair', pos: [1.04, 3.52, 1.22], at: [3.46, 1.83, 0.95], fov: 60, sit: true, stand: [1.57, 3.15],
     caption: 'Connect three words, while you can.' },
   { slug: 'desk', label: 'The Desk', short: 'Conclusion', pos: [5.24, 0.5, 1.22], at: [5.76, 0.5, 0.8], fov: 54, desk: true,
     caption: 'Write your theory of the case for the world to behold.' },
   { slug: 'box', label: 'The Clues', short: 'Clues', pos: [3.22, 0.82, 1.6], at: [3.22, 1.72, 0.64], fov: 50,
     caption: 'The clues: the box, six figures on its dial, and the note left with it. Look closely.' },
-  { slug: 'mantel', label: 'The Mantel', pos: [3.32, 2.78, 1.72], at: [3.32, 4.78, 1.56], fov: 56,
-    caption: 'The Falls at Reichenbach, over the fire. Best not spoken of.' },
+  { slug: 'mantel', label: 'The Mantel', pos: [3.2, 2.45, 1.75], at: [3.2, 4.78, 1.62], fov: 52,
+    caption: 'This very room, hung crooked over the fire; the skull, the candle, the clock. The cat thinks it is hers.' },
   { slug: 'window', label: 'The Window', pos: [6.02, 3.25, 1.5], at: [20.4, 3.0, -1.0], fov: 58,
     caption: 'Baker Street, after eight. Across the way, the lamps are coming on.' },
   { slug: 'monographs', label: 'The Monographs', pos: [1.95, 4.05, 1.55], at: [1.52, 5.2, 1.42], fov: 46,
     caption: 'Your monographs: on tobacco ash, and the index, Vampires to Vipers.' },
   { slug: 'reference', label: 'The Reference Shelf', pos: [4.88, 3.85, 1.55], at: [4.88, 5.2, 1.42], fov: 46,
     caption: 'Bradshaw, for the trains. The Giant Rat of Sumatra, for another day.' },
-  { slug: 'door', label: 'The Door', pos: [1.75, 0.3, 1.65], at: [1.55, -2.6, 1.5], fov: 58,
-    caption: 'Seventeen steps up to this door. Most visitors never count them.' },
+  // the door: one walks up to it, it swings open onto the landing, and one goes down and out into the street
+  { slug: 'door', label: 'The Door', pos: [1.5, -1.75, 1.62], at: [1.5, -4.2, 1.2], fov: 62, through: 'street', throughAfter: 1300,
+    caption: 'Seventeen steps down to Baker Street. Most visitors never count them.' },
+  { slug: 'street', label: 'Baker Street', pos: [7.6, -0.6, -2.78], at: [20.4, 1.4, -2.2], fov: 60,
+    caption: 'Baker Street, and the fog coming down. Someone is waiting under the lamp.' },
   { slug: 'clock', label: 'The Clock', pos: [2.65, -1.05, 1.75], at: [2.65, -2.6, 1.65], fov: 50,
     caption: 'Stopped at a quarter past four. Nobody may wind it.' },
   { slug: 'chemistry', label: 'The Chemical Corner', short: 'Chemistry', pos: [1.95, -1.5, 1.75], at: [0, -1.5, 1.45], fov: 56,
@@ -111,6 +114,11 @@ const OBSTACLES = [
   { rect: [-0.6, -2.95, 1.22, -2.4] },    // the south wall, either side of the door to the landing
   { rect: [1.78, -2.95, 6.7, -2.4] },
   { rect: [-2.62, 1.02, -1.38, 1.5] },   // the hall table
+  { rect: [4.95, 0.2, 5.55, 0.8] },      // the desk chair
+  { rect: [4.45, 3.35, 5.05, 3.95] },    // the side chair by the right bookcase
+  { rect: [5.65, 4.1, 6.05, 4.5] },      // the floor lamp
+  { rect: [1.8, 4.03, 2.3, 4.53] },      // the coal scuttle
+  { rect: [4.05, 4.23, 4.55, 4.73] },    // the tall urn by the hearth
 ];
 const FLOOR = [[0.3, -2.3, 6.1, 4.85], [-0.4, 0.12, 0.4, 0.88], [-4.35, -0.2, -0.25, 1.3], [1.1, -2.75, 1.9, -2.2], [0.45, -4.25, 2.65, -2.7]];
 
@@ -139,6 +147,8 @@ export default {
   name: 'The Detective’s Study',
   glb: 'study.glb',
   stations: STATIONS,
+  // the study door swings open, out onto the landing, as one comes up to it
+  door: { name: 'StudyDoor', open: -1.5, at: [1.5, -2.6, 1.2], near: 1.5 },
   start: 'entry',                          // just inside the shut door, looking across to the far corner
   // the quick places, slid out in a stack on the right
   anchors: ['chair', 'box', 'chemistry', 'desk'],
@@ -155,6 +165,8 @@ export default {
   // words that belong with nothing (src/engine/wordgame.js)
   wordGame: {
     station: 'chair',
+    introTitle: 'A train of thought',
+    intro: 'Words will drift up out of the dark. Find the three that belong together and press each in turn to join them. Some are only there to mislead.',
     sets: [
       { name: 'the fire', words: ['ember', 'kindling', 'ash'] },
       { name: 'poison', words: ['arsenic', 'vial', 'dose'] },
@@ -167,17 +179,43 @@ export default {
   },
   performance: { hotspot: 'violin', station: 'violin', instrument: 'Violin', bow: 'Violin_Bow', audio: 'audio/violin.mp3' },
   eye: 1.62,
-  // on first arrival, a slow look round: a small clockwise circle out from the view and back to it
-  intro: { delay: 1200, duration: 8000, yaw: 0.24, pitch: 0.11 },
+  // on first arrival, a slow look round from left to right, each place one can go lit in turn, its
+  // name above it (src/engine/tour.js); without a tour, a small clockwise circle
+  intro: { delay: 1400, duration: 8000, yaw: 0.24, pitch: 0.11 },
+  tour: [
+    { slug: 'chair', label: 'The Chair', boxes: [[[0.3, 2.8, 0.03], [1.75, 4.3, 2.3]], [[0.86, 2.48, 0.03], [1.38, 3.0, 0.8]]] },
+    { slug: 'box', label: 'The Clues', boxes: [[[2.36, 1.18, 0.03], [4.06, 2.14, 1.08]]] },
+    { slug: 'desk', label: 'The Desk', boxes: [[[5.42, -0.5, 0.03], [6.37, 1.5, 1.5]], [[4.9, 0.18, 0.03], [5.56, 0.82, 1.14]]] },
+  ],
+  // the cat, and the places she likes (Blender x, y, z of where she sits; face: which way, degrees
+  // from east; from: where she jumps up from; disturbedBy: the stations that send her off)
+  cat: {
+    // the model: "Somali Cat Animated ver 1.2" by DreamNoms, CC BY 4.0 (art/source/somali_cat)
+    model: 'cat/somali_cat.glb',
+    start: 'mantel', startPose: 'arch', startFace: 180, startHold: 9,
+    perches: [
+      { name: 'mantel', at: [3.12, 4.63, 1.5], face: -90, from: [3.1, 4.05], disturbedBy: ['mantel'], poses: ['sit', 'loaf', 'groom'], weight: 1.2 },
+      { name: 'chair', at: [1.04, 3.5, 0.6], face: -35, from: [1.62, 3.05], disturbedBy: ['chair'], poses: ['sit', 'loaf', 'sleep', 'groom'], weight: 1.4, linger: 1.6 },
+      { name: 'desk', at: [5.7, 1.04, 0.83], face: 180, from: [5.05, 1.18], disturbedBy: ['desk', 'woman', 'letter'], poses: ['sit', 'loaf', 'groom'] },
+      { name: 'hearth', at: [3.02, 4.42, 0.05], face: -90, disturbedBy: ['mantel'], poses: ['loaf', 'sleep', 'sit', 'groom'], weight: 1.3, linger: 1.5 },
+      { name: 'sill', at: [6.32, 2.9, 0.65], face: 90, along: true, from: [5.85, 2.9], disturbedBy: ['window'], poses: ['sit', 'loaf'] },
+      { name: 'settee', at: [3.66, -2.16, 0.56], face: 90, from: [3.7, -1.5], disturbedBy: ['settee'], poses: ['loaf', 'sleep', 'sit'], near: 0.5 },
+      { name: 'rug', at: [2.0, 2.45, 0.012], face: 20, poses: ['sit', 'loaf', 'groom', 'sleep'] },
+      { name: 'floor', at: [4.75, 2.05, 0.012], face: 160, poses: ['sit', 'groom', 'loaf'], weight: 0.6 },
+    ],
+    // what she walks on, where it is not the floor (x0, y0, x1, y1, height): the rug, the hearth
+    surfaces: [[1.0, 0.45, 5.2, 3.35, 0.012], [2.3, 4.28, 4.1, 4.66, 0.05]],
+  },
   // night: deep shadow indoors with lit pools kept bright; outside darker still, a little mist, and
   // the moon low in the south-west (its direction from the room, three.js axes)
-  ink: { exposure: 1.25, gamma: 1.05, outdoorExposure: 1.7, outdoorGamma: 1.7, fogNear: 10, fogFar: 120, fogMax: 0.22, fogMin: 0.0,
-    firePos: [3.2, 0.4, -4.83], fireFlicker: 0.1,
-    // what the books are lit by (three.js axes, strength): the piano lamp, the desk lamp (too far off
-    // to matter much), the cabinet lamp, and the fire (last: it wavers)
-    bookLight0: [5.85, 1.45, -4.3, 0.9], bookLight1: [6.16, 1.3, -1.22, 0.15], bookLight2: [0.26, 1.4, -1.95, 0.6],
-    bookLight3: [3.2, 0.5, -4.55, 0.65],
-    unlitLight: 0.36, propLight: 0.62, skyZenith: 0.12, skyHorizon: 0.36, moonGlow: 0.6, moonDir: [-0.224, 0.419, 0.88] },
+  ink: { exposure: 1.25, gamma: 1.05, outdoorExposure: 1.2, outdoorGamma: 1.7, fogNear: 10, fogFar: 120, fogMax: 0.22, fogMin: 0.0,
+    firePos: [3.2, 0.4, -4.83], fireFlicker: 0.16,
+    // what the books are lit by (three.js axes, strength): the piano lamp, the candle on the mantel by
+    // the skull (it lights the left-hand case, as the lamp does the right), the cabinet lamp, and the
+    // fire (last: it wavers)
+    bookLight0: [5.85, 1.45, -4.3, 0.9], bookLight1: [2.6, 1.75, -4.3, 0.7], bookLight2: [0.26, 1.4, -1.95, 0.6],
+    bookLight3: [3.2, 0.5, -4.55, 0.85],
+    unlitLight: 0.36, propLight: 0.62, skyZenith: 0.06, skyHorizon: 0.2, moonGlow: 0.6, moonDir: [-0.224, 0.419, 0.88] },
   portal: {
     anchor: 'GAME_LETTER', station: 'desk', hotspot: 'letter',
     url: 'https://mrhud83.github.io/dead-giveaway/', title: 'Dead Giveaway', back: 'Back to the study',

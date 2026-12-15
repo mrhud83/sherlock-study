@@ -266,20 +266,38 @@ function flatSpine(title, by, dark) {
 {
   const W = 480, H = 360;
   let b = '';
-  b += hatch('<rect x="0" y="0" width="480" height="230"/>', { x1: W, y1: 230, gap: 7, w: 1, broken: 0.2 });
-  b += `<path d="M110,232 L370,232 L340,262 L140,262 Z" fill="#000"/>`;
-  for (const [x, h] of [[180, 170], [250, 190], [315, 150]]) {
-    b += `<path d="M${x},232 L${x},${232 - h}" stroke="#000" stroke-width="4"/>`;
+  // a squall coming on: the sky ruled close and crossed, darkest at the top, broken by pale cloud
+  // (a dark picture: seen across the room it must read as a storm, not as a sketch on white)
+  b += hatch('<rect x="0" y="0" width="480" height="236"/>', { x1: W, y1: 236, gap: 3.2, w: 1.5, broken: 0.08 });
+  b += hatch('<rect x="0" y="0" width="480" height="236"/>', { x1: W, y1: 236, gap: 3.6, ang: 62, w: 1.3, broken: 0.2 });
+  b += hatch('<path d="M0,0 L480,0 L480,90 C400,110 330,70 260,96 C190,120 120,80 0,104 Z"/>', { x1: W, y1: 120, gap: 3, ang: -40, w: 1.4, broken: 0.1 });
+  b += `<path d="M30,150 C70,128 120,140 150,124 C190,104 236,126 262,112" fill="none" stroke="#fff" stroke-width="13" stroke-linecap="round"/>`;
+  b += `<path d="M250,70 C300,50 360,66 420,48" fill="none" stroke="#fff" stroke-width="7" stroke-linecap="round"/>`;
+  for (let k = 0; k < 16; k++) { const x = 300 + k * 11 + r(-3, 3); b += `<path d="M${f(x)},${f(r(10, 40))} L${f(x - 22)},${f(r(150, 200))}" stroke="#000" stroke-width="0.9"/>`; }
+  // the barque, heeling to the gale under shortened sail
+  b += `<g transform="rotate(-7 240 236)">`;
+  b += `<path d="M104,236 L376,236 L346,268 L136,268 Z" fill="#000"/>`;
+  b += `<path d="M376,236 L452,206" stroke="#000" stroke-width="3"/>`;
+  for (const [x, h] of [[180, 176], [252, 198], [318, 156]]) {
+    b += `<path d="M${x},236 L${x},${236 - h}" stroke="#000" stroke-width="4"/>`;
     for (let k = 0; k < 3; k++) {
-      const y = 232 - h + 18 + k * (h / 3.4), wd = 44 - k * 4;
-      b += `<path d="M${x - wd},${y} C${x - wd / 2},${y + 18} ${x + wd / 2},${y + 18} ${x + wd},${y} L${x + wd - 4},${y + 34} C${x},${y + 46} ${x},${y + 46} ${x - wd + 4},${y + 34} Z" fill="#fff" stroke="#000" stroke-width="2.5"/>`;
+      const y = 236 - h + 18 + k * (h / 3.4), wd = 44 - k * 4;
+      b += `<path d="M${x - wd},${y} C${x - wd / 2},${y + 20} ${x + wd / 2},${y + 20} ${x + wd},${y} L${x + wd - 4},${y + 34} C${x},${y + 48} ${x},${y + 48} ${x - wd + 4},${y + 34} Z" fill="#fff" stroke="#000" stroke-width="2.5"/>`;
+      b += `<path d="M${x - wd + 6},${y + 26} C${x},${y + 36} ${x},${y + 36} ${x + wd - 6},${y + 26}" fill="none" stroke="#000" stroke-width="1"/>`;
     }
+    b += `<path d="M${x},${236 - h} L${x - 70},236 M${x},${236 - h} L${x + 64},236" stroke="#000" stroke-width="0.8"/>`;
   }
-  b += `<path d="M370,232 L440,200" stroke="#000" stroke-width="3"/>`;
-  // a heavy sea
-  const sea = 'M0,250 C40,230 80,262 120,248 C170,230 210,270 260,252 C320,232 360,268 410,246 C440,236 460,244 480,240 L480,320 L0,320 Z';
+  b += `</g>`;
+  // a heavy sea: rolling crests with their spray, ruled deep in the troughs
+  const sea = 'M0,256 C30,232 62,236 84,252 C110,272 150,226 196,250 C228,266 250,236 292,244 C334,252 350,226 392,240 C428,252 452,230 480,236 L480,320 L0,320 Z';
   b += `<path d="${sea}" fill="#fff" stroke="#000" stroke-width="2.5"/>`;
-  b += hatch(`<path d="${sea}"/>`, { x1: W, y1: 320, gap: 4, ang: -8, w: 1.2 });
+  b += hatch(`<path d="${sea}"/>`, { x1: W, y1: 320, gap: 2.6, ang: -8, w: 1.5 });
+  b += hatch(`<path d="${sea}"/>`, { x1: W, y1: 320, gap: 3.0, ang: 35, w: 1.2 });
+  b += hatch('<path d="M0,290 C80,270 160,300 240,282 C320,266 400,296 480,280 L480,320 L0,320 Z"/>', { x1: W, y1: 320, gap: 2.4, ang: -50, w: 1.3 });
+  for (const [x, y] of [[84, 252], [196, 250], [292, 244], [392, 240]]) {
+    b += `<path d="M${x - 26},${y + 2} C${x - 12},${y - 14} ${x + 10},${y - 14} ${x + 22},${y - 2}" fill="none" stroke="#fff" stroke-width="5" stroke-linecap="round"/>`;
+    for (let k = 0; k < 5; k++) b += `<circle cx="${f(x + r(-18, 18))}" cy="${f(y - r(10, 22))}" r="${f(r(1.2, 2.4))}" fill="#000"/>`;
+  }
   b += `<rect x="0" y="320" width="480" height="40" fill="#fff"/>`;
   b += text(W / 2, 348, 'The Gloria Scott, outward bound, 1855', 21, { italic: true });
   add('gloria', W, H, b);
@@ -381,6 +399,8 @@ const RASTERS = [
   ['portrait_gordon', 'art/source/gordon_cousins.jpg', { left: 200, top: 60, width: 840, height: 1105 }, 300, 395],
   ['portrait_beecher', 'art/source/beecher_buttre.jpg', { left: 345, top: 285, width: 690, height: 908 }, 300, 395],
   ['vernet', 'art/source/vernet_shipwreck.jpg', null, 640, 446],
+  // the plate of this very room, hung over the fire: already an engraving, so it is used as drawn
+  ['room_plate', 'art/reference/target.png', null, 420, 280],
 ];
 // Turned into line etchings: the tone becomes engraved lines that swell where it is dark (one set
 // along the form, a second crossing it in the half-tones, a third in the deepest shadow), each line
@@ -411,6 +431,12 @@ for (const [name, src, crop, w, h] of RASTERS) {
   const S = 3;
   let img = sharp(src);
   if (crop) img = img.extract(crop);
+  if (name === 'room_plate') {
+    const png = await img.resize(w, h, { fit: 'cover' }).greyscale().normalise({ lower: 1, upper: 99 }).png().toBuffer();
+    writeFileSync('art/atlas/' + name + '.png', png);
+    cells[name] = { w, h, png };
+    continue;
+  }
   const { data } = await img.resize(w * S, h * S, { fit: 'cover' }).greyscale().normalise({ lower: 1, upper: 99 })
     .blur(name === 'vernet' ? 2.2 : 1.5).raw().toBuffer({ resolveWithObject: true });
   const lines = etch(data, w * S, h * S, { spacing: 4.6 * S, angle: name === 'vernet' ? -0.18 : -0.62, lift: name === 'vernet' ? 2.8 : 1.6, edge: name === 'vernet' ? 0.14 : 0.22 });

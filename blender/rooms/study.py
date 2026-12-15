@@ -31,6 +31,8 @@ M.update(
     box=mat("puzzlebox_ebony", 0.05), urn=mat("urn_black", 0.18), deal=mat("deal_table", 0.74),
     figure=M["coat"], letter=mat("letter_page", 1.0, "LETTER"),
     candle=mat("candle_flame", 1.0, "GLOW", emit=3.0, emit_col=(1.0, 0.75, 0.4)),
+    owl=mat("owl_plumage", 0.6, "FLEUR"), owl_pale=mat("owl_breast", 0.9, "FLEUR"), fern=mat("fern_frond", 0.34),
+    damask_pale=mat("wallpaper_damask_pale", 1.0, "DAMASK"), pedestal=mat("pedestal_stone", 0.86),
 )
 DARK_SPINES = {"spine_ashes", "spine_tattoo", "spine_ears", "spine_index_v", "spine_bees", "spine_whitaker",
                "spine_martyrdom", "spine_catullus", "spine_rat", "spine_petrarch"}
@@ -78,8 +80,8 @@ lathe("CeilingRose", [(0, H), (0.32, H), (0.28, H - 0.04), (0.16, H - 0.07), (0.
 # ================================================================= FIREPLACE + chimney breast
 fp = C["02_Fireplace"]
 CB0, CB1, CBY = 2.35, 4.05, D - 0.42
-box("ChimneyBreast", (CB0, CBY, 0), (CB1, D, H), M["damask"], fp)
-face_material(bpy.data.objects["ChimneyBreast"], M["damask"], lambda n: True)
+box("ChimneyBreast", (CB0, CBY, 0), (CB1, D, H), M["damask_pale"], fp)
+face_material(bpy.data.objects["ChimneyBreast"], M["damask_pale"], lambda n: True)
 MX0, MX1 = 2.45, 3.95           # mantel surround
 surround = slab_xz("Mantel_Surround", [(MX0, 0), (MX1, 0), (MX1, 1.42), (MX0, 1.42)], CBY - 0.12, CBY, M["marble"], fp)
 boolean(surround, slab_xz("cut", arch_outline(2.78, 3.62, -0.1, 0.62), CBY - 0.3, CBY + 0.1, M["marble"], fp))
@@ -141,24 +143,95 @@ def flame(name, x, y, z, h, w, lean, m, c):
     o["flame_base"] = z; o["flame_h"] = h
     return o
 
-for i, (x, h, w, lean) in enumerate([(3.02, 0.42, 0.06, 1.0), (3.22, 0.55, 0.075, -0.8), (3.4, 0.36, 0.055, 0.7)]):
-    flame(f"Flame_{i}", x, CBY + 0.06 + 0.03 * i, 0.22, h, w, lean, M["flame"], fp)
-fire = bpy.data.lights.new("Fire_Glow", "POINT"); fire.energy = 230; fire.color = (1.0, 0.55, 0.25); fire.shadow_soft_size = 0.12
+# a good fire, as in the plate: tongues across the whole of the grate, tallest at the middle, the back
+# ones taller (they rise from the upper logs), each leaning its own way
+FIRE = [(2.9, 0.34, 0.06, 0.9, 0.10), (3.0, 0.5, 0.075, -0.6, 0.04), (3.1, 0.62, 0.085, 0.7, 0.12),
+        (3.2, 0.7, 0.09, -0.4, 0.06), (3.3, 0.6, 0.08, 0.8, 0.13), (3.4, 0.5, 0.075, -0.7, 0.05),
+        (3.5, 0.36, 0.06, 0.5, 0.1), (3.2, 0.42, 0.07, 0.3, 0.0)]
+for i, (x, h, w, lean, dy) in enumerate(FIRE):
+    flame(f"Flame_{i}", x, CBY + 0.04 + dy, 0.2, h, w, lean, M["flame"], fp)
+fire = bpy.data.lights.new("Fire_Glow", "POINT"); fire.energy = 320; fire.color = (1.0, 0.55, 0.25); fire.shadow_soft_size = 0.12
 fo = bpy.data.objects.new("Fire_Glow", fire); fo.location = (3.2, CBY + 0.05, 0.4); C["10_Lighting"].objects.link(fo)
 
-# Mantel: the Falls at Reichenbach leaning on the breast; a teacup; a Persian slipper of shag;
-# letters transfixed by a jack-knife.
+# Mantel: General Gordon hung crooked on the breast in a carved gilt frame; on the shelf a skull, a
+# lit candle, a trophy urn and a bracket clock; letters transfixed by a jack-knife.
 mz = 1.5
-turn(box("Picture_Falls_Frame", (2.84, CBY - 0.06, mz), (3.40, CBY - 0.02, mz + 0.72), M["ebony"], fp, 0.004), (math.radians(-8), 0, 0))
-pf = art("Picture_Falls_Canvas", "reichenbach", (2.89, CBY - 0.068, mz + 0.05), (3.35, CBY - 0.05, mz + 0.663), fp, FACE_S)
-turn(pf, (math.radians(-8), 0, 0))
-cup = lathe("Teacup", [(0, 0), (0.03, 0), (0.045, 0.02), (0.05, 0.06), (0.046, 0.065), (0, 0.065)], (3.5, CBY - 0.2, mz), M["china"], fp)
-lathe("Saucer", [(0, 0), (0.07, 0), (0.075, 0.012), (0, 0.012)], (3.5, CBY - 0.2, mz - 0.004), M["china"], fp)
-# the Persian slipper, toe curled, stuffed with tobacco
-sl = sphere("Mantel_Slipper", (2.6, CBY - 0.17, mz + 0.035), 0.1, M["leather"], fp, (1.0, 0.42, 0.36))
-sphere("Mantel_Slipper_Shag", (2.64, CBY - 0.17, mz + 0.055), 0.06, M["log"], fp, (1.0, 0.55, 0.3))
-toe = cyl("Mantel_Slipper_Toe", (2.5, CBY - 0.17, mz + 0.03), 0.018, 0.07, M["leather"], fp, 10, 0.004)
-toe.rotation_euler = (0, math.radians(-35), 0)
+PCX, PCZ, PT = 3.2, 2.42, math.radians(1.5)     # the portrait's centre, and its tilt (right side down: barely)
+PHW, PHH, PB = 0.36, 0.24, 0.075                 # canvas half width and height, frame width (landscape: the plate of the room)
+pframe = []
+for nm, a, b_ in [("L", (-PHW - PB, -PHH - PB), (-PHW, PHH + PB)), ("R", (PHW, -PHH - PB), (PHW + PB, PHH + PB)),
+                  ("T", (-PHW, PHH), (PHW, PHH + PB)), ("B", (-PHW, -PHH - PB), (PHW, -PHH))]:
+    pframe.append(box(f"Picture_Portrait_Frame_{nm}", (PCX + a[0], CBY - 0.06, PCZ + a[1]), (PCX + b_[0], CBY - 0.004, PCZ + b_[1]), M["brass"], fp, 0.022, 3))
+# the sight edge: a slip of darker moulding just round the canvas
+for nm, a, b_ in [("L", (-PHW - 0.018, -PHH - 0.018), (-PHW, PHH + 0.018)), ("R", (PHW, -PHH - 0.018), (PHW + 0.018, PHH + 0.018)),
+                  ("T", (-PHW, PHH), (PHW, PHH + 0.018)), ("B", (-PHW, -PHH - 0.018), (PHW, -PHH))]:
+    pframe.append(box(f"Picture_Portrait_Slip_{nm}", (PCX + a[0], CBY - 0.068, PCZ + a[1]), (PCX + b_[0], CBY - 0.05, PCZ + b_[1]), M["walnut"], fp))
+for sx in (-1, 1):                                # carved cartouches at the corners, and on the sides
+    for sz in (-1, 1):
+        pframe.append(sphere(f"Picture_Portrait_Corner_{sx}_{sz}", (PCX + sx * (PHW + PB * 0.45), CBY - 0.068, PCZ + sz * (PHH + PB * 0.45)), 0.062, M["brass"], fp, (1.0, 0.35, 1.0)))
+        pframe.append(sphere(f"Picture_Portrait_Boss_{sx}_{sz}", (PCX + sx * (PHW + PB * 0.45), CBY - 0.09, PCZ + sz * (PHH + PB * 0.45)), 0.022, M["walnut"], fp))
+    pframe.append(sphere(f"Picture_Portrait_Side_{sx}", (PCX + sx * (PHW + PB * 0.5), CBY - 0.066, PCZ), 0.05, M["brass"], fp, (0.55, 0.3, 1.5)))
+pframe.append(sphere("Picture_Portrait_Crest", (PCX, CBY - 0.07, PCZ + PHH + PB + 0.03), 0.085, M["brass"], fp, (1.5, 0.35, 0.8)))
+pframe.append(sphere("Picture_Portrait_CrestBoss", (PCX, CBY - 0.095, PCZ + PHH + PB + 0.035), 0.03, M["walnut"], fp))
+pframe.append(sphere("Picture_Portrait_Apron", (PCX, CBY - 0.068, PCZ - PHH - PB - 0.015), 0.06, M["brass"], fp, (1.6, 0.35, 0.6)))
+join("Picture_Portrait_Frame", pframe, (PCX, CBY, PCZ)).rotation_euler = (0, PT, 0)
+pc_ = art("Picture_Portrait_Canvas", "room_plate", (PCX - PHW, CBY - 0.056, PCZ - PHH), (PCX + PHW, CBY - 0.04, PCZ + PHH), fp, FACE_S)
+turn(pc_, (0, PT, 0))
+pc_["atlas_tilt"] = PT                            # so the bake maps the picture square onto its tilted canvas
+# its cord, up to a nail
+rod("Picture_Portrait_Cord_L", (PCX - 0.2, CBY - 0.01, PCZ + PHH + 0.07), (PCX - 0.01, CBY - 0.01, PCZ + PHH + 0.32), 0.003, M["walnut"], fp)
+rod("Picture_Portrait_Cord_R", (PCX + 0.16, CBY - 0.01, PCZ + PHH + 0.04), (PCX - 0.01, CBY - 0.01, PCZ + PHH + 0.32), 0.003, M["walnut"], fp)
+sphere("Picture_Portrait_Nail", (PCX - 0.01, CBY - 0.012, PCZ + PHH + 0.32), 0.012, M["brass"], fp)
+# the skull, turned a little toward the room, and a candle burning beside it
+skull("Skull_Mantel", (2.62, CBY - 0.16, mz), (0, 0, math.radians(-18)), fp)
+lathe("Mantel_Candlestick", [(0, 0), (0.05, 0), (0.052, 0.01), (0.022, 0.025), (0.012, 0.05), (0.012, 0.13), (0.02, 0.14), (0.026, 0.155), (0, 0.155)],
+      (2.84, CBY - 0.2, mz), M["brass"], fp, 16)
+cyl("Mantel_Candle", (2.84, CBY - 0.2, mz + 0.155), 0.013, 0.12, M["china"], fp, 12)
+cyl("Mantel_Candle_Wick", (2.84, CBY - 0.2, mz + 0.275), 0.0015, 0.008, M["soot"], fp, 6)
+flame_tongue("Mantel_Candle_Flame", (2.84, CBY - 0.2, mz + 0.279), 0.04, 0.009, fp)
+point_light("Mantel_Candle_Light", (2.84, CBY - 0.22, mz + 0.31), 5, 0.012, (1.0, 0.72, 0.4))
+# a two-handled trophy urn with its lid
+lathe("Mantel_Urn", [(0, 0), (0.05, 0), (0.05, 0.012), (0.024, 0.03), (0.02, 0.055), (0.05, 0.09), (0.068, 0.15), (0.06, 0.2),
+                     (0.036, 0.225), (0.044, 0.24), (0.03, 0.255), (0.012, 0.29), (0.016, 0.305), (0, 0.315)], (3.5, CBY - 0.17, mz), M["brass"], fp, 22)
+for sx in (-1, 1):
+    rod(f"Mantel_Urn_Handle_{sx}a", (3.5 + sx * 0.06, CBY - 0.17, mz + 0.2), (3.5 + sx * 0.095, CBY - 0.17, mz + 0.19), 0.006, M["brass"], fp)
+    rod(f"Mantel_Urn_Handle_{sx}b", (3.5 + sx * 0.095, CBY - 0.17, mz + 0.19), (3.5 + sx * 0.068, CBY - 0.17, mz + 0.12), 0.006, M["brass"], fp)
+# a bracket clock with an arched top, its dial on the front
+BCX, BCY_ = 3.76, CBY - 0.17
+box("Mantel_Clock_Plinth", (BCX - 0.13, BCY_ - 0.075, mz), (BCX + 0.13, BCY_ + 0.075, mz + 0.03), M["ebony"], fp, 0.006)
+slab_xz("Mantel_Clock_Case", arch_outline(BCX - 0.11, BCX + 0.11, mz + 0.03, mz + 0.22, 16), BCY_ - 0.06, BCY_ + 0.06, M["walnut"], fp)
+art("Mantel_Clock_Dial", "clockface", (BCX - 0.07, BCY_ - 0.066, mz + 0.1), (BCX + 0.07, BCY_ - 0.06, mz + 0.24), fp, FACE_S, frame=M["brass"])
+for sx in (-1, 0, 1):
+    sphere(f"Mantel_Clock_Finial_{sx}", (BCX + 0.1 * sx, BCY_, mz + 0.345 + 0.025 * (sx == 0) - 0.1 * (sx != 0)), 0.018, M["brass"], fp)
+for sx in (-1, 1):
+    sphere(f"Mantel_Clock_Foot_{sx}", (BCX + 0.11 * sx, BCY_ - 0.05, mz + 0.01), 0.014, M["brass"], fp)
+# the carving of the chimneypiece: fluted pilasters with capitals and scrolled brackets, a tablet on
+# the frieze, a moulded arch with its keystone, and leaves in the spandrels
+for x in (MX0 + 0.08, MX1 - 0.08):
+    for k in (-1, 0, 1):
+        box(f"Mantel_Flute_{x:.2f}_{k}", (x + 0.04 * k - 0.006, CBY - 0.174, 0.12), (x + 0.04 * k + 0.006, CBY - 0.17, 1.0), M["walnut"], fp)
+    box(f"Mantel_Capital_{x:.2f}", (x - 0.1, CBY - 0.2, 1.02), (x + 0.1, CBY - 0.12, 1.1), M["marble"], fp, 0.012, 2)
+    box(f"Mantel_PilasterBase_{x:.2f}", (x - 0.1, CBY - 0.2, 0.0), (x + 0.1, CBY - 0.12, 0.12), M["marble"], fp, 0.01, 2)
+    for sx in (-1, 1):
+        sc = cyl(f"Mantel_Volute_{x:.2f}_{sx}", (x + 0.06 * sx, CBY - 0.245, 1.17), 0.04, 0.12, M["marble"], fp, 16)
+        sc.rotation_euler = (math.pi / 2, 0, 0)
+        sphere(f"Mantel_VoluteEye_{x:.2f}_{sx}", (x + 0.06 * sx, CBY - 0.25, 1.17), 0.016, M["walnut"], fp)
+box("Mantel_Tablet", (3.02, CBY - 0.15, 1.17), (3.38, CBY - 0.12, 1.37), M["marble"], fp, 0.012, 2)
+sphere("Mantel_Tablet_Oval", (3.2, CBY - 0.155, 1.27), 0.065, M["marble"], fp, (1.4, 0.25, 0.9))
+sphere("Mantel_Tablet_OvalBoss", (3.2, CBY - 0.17, 1.27), 0.025, M["walnut"], fp, (1.0, 0.5, 1.0))
+box("Mantel_Frieze_Bead", (MX0 + 0.18, CBY - 0.135, 1.115), (MX1 - 0.18, CBY - 0.12, 1.135), M["marble"], fp)
+ring = slab_xz("Mantel_ArchMoulding", arch_outline(2.72, 3.68, 0.02, 0.62), CBY - 0.15, CBY - 0.12, M["marble"], fp)
+boolean(ring, slab_xz("cut", arch_outline(2.79, 3.61, -0.1, 0.62), CBY - 0.3, CBY + 0.1, M["marble"], fp))
+box("Mantel_Keystone", (3.15, CBY - 0.16, 0.98), (3.25, CBY - 0.12, 1.1), M["marble"], fp, 0.006)
+for sx in (-1, 1):
+    for k in range(3):
+        lf = sphere(f"Mantel_Leaf_{sx}_{k}", (3.2 + sx * (0.36 + 0.05 * k), CBY - 0.13, 0.86 + 0.06 * k), 0.04, M["marble"], fp, (1.4, 0.3, 0.55))
+        lf.rotation_euler = (0, sx * (0.6 + 0.3 * k), 0)
+# fire-dogs before the logs
+for x in (2.86, 3.54):
+    lathe(f"FireDog_{x}", [(0, 0), (0.035, 0), (0.03, 0.03), (0.014, 0.06), (0.014, 0.2), (0.03, 0.24), (0.034, 0.27), (0.02, 0.3), (0, 0.31)],
+          (x, CBY - 0.1, 0.0), M["iron"], fp, 12)
+    box(f"FireDog_Bar_{x}", (x - 0.012, CBY - 0.1, 0.03), (x + 0.012, CBY + 0.22, 0.06), M["iron"], fp)
 # the jack-knife, driven into the centre of the mantel with the unanswered letters
 for k, (dx, rot) in enumerate([(-0.03, 0.12), (0.02, -0.08), (0.0, 0.03)]):
     lt = box(f"Mantel_Letter_{k}", (3.08 + dx, CBY - 0.315 - k * 0.002, 1.24 + k * 0.01), (3.24 + dx, CBY - 0.313 - k * 0.002, 1.47), M["note"], fp)
@@ -186,8 +259,59 @@ def titled_book(name, cell, x, sz, y1, c):
     face_material(o, M["art"], FACE_S)
     return x + w + 0.003
 
-def bookcase(tag, x0, x1, top=4.25, titles=None):
+CURIO_KINDS = ["globe", "jar", "clock", "bust", "bottle", "scroll", "skull", "hourglass"]
+def curio(name, kind, x, sz, y1, c):
+    """Something other than a book on a shelf, standing at x on the shelf at height sz. Returns the
+    shelf width it takes."""
+    z, yc = sz + 0.03, y1 - 0.17
+    if kind == "globe":
+        lathe(f"{name}_Stand", [(0, 0), (0.045, 0), (0.04, 0.012), (0.01, 0.03), (0.008, 0.07), (0, 0.07)], (x + 0.07, yc, z), M["walnut"], c, 12)
+        sphere(f"{name}_Globe", (x + 0.07, yc, z + 0.13), 0.062, M["marble"], c, segs=(16, 10))
+        lathe(f"{name}_Meridian", [(0.066, -0.004), (0.072, -0.004), (0.072, 0.004), (0.066, 0.004)], (x + 0.07, yc, z + 0.13), M["brass"], c, 20).rotation_euler = (math.pi / 2, 0, 0.4)
+        return 0.15
+    if kind == "jar":
+        h = random.uniform(0.12, 0.17)
+        lathe(f"{name}_Jar", [(0, 0), (0.045, 0), (0.048, h * 0.9), (0.03, h), (0, h)], (x + 0.05, yc, z), M["glass"], c, 14)
+        sphere(f"{name}_Specimen", (x + 0.05, yc, z + h * 0.42), 0.032, M["walnut"], c, (1.0, 1.0, 1.4))
+        cyl(f"{name}_Lid", (x + 0.05, yc, z + h), 0.034, 0.016, M["ebony"], c, 12)
+        return 0.11
+    if kind == "clock":
+        box(f"{name}_Case", (x, yc - 0.04, z), (x + 0.1, yc + 0.04, z + 0.14), M["ebony"], c, 0.006)
+        art(f"{name}_Dial", "clockface", (x + 0.015, yc - 0.046, z + 0.04), (x + 0.085, yc - 0.04, z + 0.11), c, FACE_S, frame=M["brass"])
+        return 0.12
+    if kind == "bust":
+        lathe(f"{name}_Plinth", [(0, 0), (0.04, 0), (0.04, 0.03), (0.022, 0.05), (0, 0.05)], (x + 0.06, yc, z), M["china"], c, 12)
+        sphere(f"{name}_Shoulders", (x + 0.06, yc, z + 0.08), 0.05, M["china"], c, (1.0, 0.6, 0.6))
+        sphere(f"{name}_Head", (x + 0.06, yc, z + 0.15), 0.035, M["china"], c, (0.9, 1.0, 1.15))
+        return 0.13
+    if kind == "bottle":
+        h = random.uniform(0.14, 0.2)
+        lathe(f"{name}_Bottle", [(0, 0), (0.03, 0), (0.032, h * 0.65), (0.012, h * 0.8), (0.01, h), (0, h)], (x + 0.035, yc, z), M["ebony"], c, 12)
+        box(f"{name}_Label", (x + 0.015, yc - 0.033, z + h * 0.25), (x + 0.055, yc - 0.03, z + h * 0.5), M["note"], c)
+        return 0.08
+    if kind == "scroll":
+        for k, (a_, zz) in enumerate([(0.35, 0.03), (-0.3, 0.06)]):
+            rod(f"{name}_Roll_{k}", (x, yc - 0.06, z + zz + 0.03 * math.sin(a_)), (x + 0.24, yc + 0.06, z + zz - 0.03 * math.sin(a_)), 0.022, M["paper"], c, 0.022, 12)
+        rod(f"{name}_Ribbon", (x + 0.11, yc - 0.03, z + 0.03), (x + 0.12, yc - 0.02, z + 0.085), 0.006, M["walnut"], c)
+        return 0.26
+    if kind == "skull":
+        skull(f"Skull_{name}", (x + 0.06, yc, z), (0, 0, math.radians(random.uniform(-25, 25))), c)
+        bpy.data.objects[f"Skull_{name}"].scale = (0.55, 0.55, 0.55)
+        return 0.13
+    if kind == "hourglass":
+        for zz in (0.0, 0.15):
+            cyl(f"{name}_Plate_{zz}", (x + 0.045, yc, z + zz), 0.04, 0.012, M["walnut"], c, 12)
+        for k in range(3):
+            a_ = k * 2 * math.pi / 3
+            rod(f"{name}_Post_{k}", (x + 0.045 + 0.032 * math.cos(a_), yc + 0.032 * math.sin(a_), z), (x + 0.045 + 0.032 * math.cos(a_), yc + 0.032 * math.sin(a_), z + 0.16), 0.004, M["walnut"], c)
+        lathe(f"{name}_Glass", [(0, 0.012), (0.026, 0.02), (0.02, 0.06), (0.004, 0.081), (0.02, 0.1), (0.026, 0.14), (0, 0.15)], (x + 0.045, yc, z), M["glass"], c, 12)
+        lathe(f"{name}_Sand", [(0, 0.014), (0.022, 0.02), (0.012, 0.045), (0, 0.05)], (x + 0.045, yc, z), M["bone"], c, 10)
+        return 0.1
+    return 0.0
+
+def bookcase(tag, x0, x1, top=4.25, titles=None, curios=0.0):
     titles = titles or {}
+    crng = random.Random(tag)
     y0, y1 = D - 0.38, D
     box(f"{tag}_Side_L", (x0, y0, 0), (x0 + 0.05, y1, top), M["case"], bc)
     box(f"{tag}_Side_R", (x1 - 0.05, y0, 0), (x1, y1, top), M["case"], bc)
@@ -211,6 +335,12 @@ def bookcase(tag, x0, x1, top=4.25, titles=None):
                     x = titled_book(f"{tag}_Title_{si}_{k}", cell, x, sz, y1, bc)
                 run = None
                 continue
+            if curios and x > x0 + 0.12 and crng.random() < curios:
+                kind = crng.choice(CURIO_KINDS)
+                wd = 0.26 if kind == "scroll" else 0.16
+                if x + wd < x1 - 0.06:
+                    x += curio(f"{tag}_Curio_{si}_{int(x * 100)}", kind, x + 0.01, sz, y1, bc) + 0.02
+                    continue
             roll = random.random()
             if roll < 0.06:                    # gap
                 x += random.uniform(0.05, 0.14); continue
@@ -261,8 +391,81 @@ def add_book(bm, mats, mn, mx, lean=0.0):
 
 # His own monographs and the commonplace index (west); the reference shelf, the bookseller's
 # disguise from his return, and one story the world is not yet prepared for (east).
-bookcase("Bookcase_L", 0.85, 2.2, titles={3: ["spine_ashes", "spine_index_v"]})
-bookcase("Bookcase_R", 4.2, 5.55, titles={3: ["spine_rat", "spine_bradshaw"]})
+bookcase("Bookcase_L", 0.85, 2.2, titles={3: ["spine_ashes", "spine_index_v"]}, curios=0.055)
+bookcase("Bookcase_R", 4.2, 5.55, titles={3: ["spine_rat", "spine_bradshaw"]}, curios=0.05)
+
+# On top of the bookcases: a raven under a glass dome (west), and a serpent in spirits beside a
+# stuffed owl (east).
+BTOP = 4.25 + 0.13
+def raven(name, loc, c):
+    """A stuffed raven on a branch, facing +x (to the right as one looks at the bookcase)."""
+    x, y, z = loc
+    P = [sphere(f"{name}_Body", (x, y, z + 0.17), 0.1, M["cat"], c, (1.35, 0.75, 0.8)),
+         sphere(f"{name}_Head", (x + 0.11, y, z + 0.27), 0.048, M["cat"], c, (1.15, 0.9, 1.0)),
+         sphere(f"{name}_Throat", (x + 0.09, y, z + 0.215), 0.045, M["cat"], c, (0.9, 0.8, 1.1))]
+    P.append(rod(f"{name}_Beak", (x + 0.15, y, z + 0.272), (x + 0.215, y, z + 0.252), 0.017, M["ebony"], c, 0.003, 8))
+    P.append(sphere(f"{name}_Eye", (x + 0.13, y - 0.038, z + 0.282), 0.008, M["paper"], c, segs=(8, 6)))
+    P.append(rod(f"{name}_Tail", (x - 0.09, y, z + 0.15), (x - 0.22, y, z + 0.08), 0.035, M["cat"], c, 0.02, 8))
+    P.append(sphere(f"{name}_Wing", (x - 0.01, y - 0.05, z + 0.165), 0.085, M["cat"], c, (1.55, 0.35, 0.7)))
+    for k in (-1, 1):
+        P.append(rod(f"{name}_Leg_{k}", (x + 0.01 * k, y + 0.02 * k, z + 0.1), (x + 0.015 * k, y + 0.02 * k, z + 0.06), 0.005, M["ebony"], c))
+    P.append(rod(f"{name}_Branch", (x - 0.14, y, z + 0.055), (x + 0.15, y, z + 0.065), 0.014, M["walnut"], c, 0.009, 8))
+    P.append(rod(f"{name}_Post", (x - 0.02, y, z), (x - 0.02, y, z + 0.06), 0.012, M["walnut"], c))
+    return join(name, P, loc)
+RVX, RVY = 1.78, D - 0.2
+# a tall bell jar on a moulded ebony plinth, as in the plate: straight sides and a round-arched top,
+# with the raven on its branch well inside it
+lathe("Raven_Base", [(0, 0), (0.2, 0), (0.2, 0.03), (0.185, 0.045), (0.185, 0.065), (0.175, 0.075), (0, 0.075)], (RVX, RVY, BTOP), M["ebony"], bc, 28)
+raven("Raven", (RVX, RVY, BTOP + 0.075), bc)
+_jar = [(0, 0.075), (0.158, 0.075), (0.158, 0.47)] + [(0.158 * math.cos(math.radians(a)), 0.47 + 0.17 * math.sin(math.radians(a))) for a in range(10, 91, 10)]
+lathe("Raven_Dome", _jar, (RVX, RVY, BTOP), M["glass"], bc, 32)
+sphere("Raven_DomeKnob", (RVX, RVY, BTOP + 0.655), 0.018, M["ebony"], bc)
+# seen from across the room these sit well up in the dark: make them big enough to read, as in the plate
+def enlarge(prefix, pivot, k):
+    for o in list(bpy.data.objects):
+        if o.name.startswith(prefix):
+            o.location = Vector(pivot) + (o.location - Vector(pivot)) * k
+            o.scale = o.scale * k
+enlarge("Raven", (RVX, RVY, BTOP), 1.25)
+# (the bird alone is brought back down, so it sits inside its jar and does not fill it)
+for o in list(bpy.data.objects):
+    if o.name == "Raven":
+        o.location = Vector((RVX, RVY, BTOP + 0.075 * 1.25)) + (o.location - Vector((RVX, RVY, BTOP + 0.075 * 1.25))) * 0.66
+        o.scale = o.scale * 0.66
+# the serpent, coiled in a tall jar of spirits
+SJX, SJY = 4.6, D - 0.2
+lathe("SpecimenJar_Glass", [(0, 0), (0.09, 0), (0.095, 0.24), (0.07, 0.27), (0.065, 0.29), (0, 0.29)], (SJX, SJY, BTOP), M["glass"], bc, 24)
+cyl("SpecimenJar_Lid", (SJX, SJY, BTOP + 0.29), 0.072, 0.03, M["ebony"], bc, 18)
+cyl("SpecimenJar_Knob", (SJX, SJY, BTOP + 0.32), 0.018, 0.02, M["brass"], bc, 10)
+prev = None
+for k in range(40):
+    t = k / 39
+    a_ = t * math.pi * 5.0
+    rr = 0.055 * (1 - 0.35 * t)
+    p_ = (SJX + rr * math.cos(a_), SJY + rr * math.sin(a_), BTOP + 0.03 + 0.17 * t)
+    if prev:
+        rod(f"SpecimenJar_Serpent_{k}", prev, p_, 0.013 * (1 - 0.5 * t) + 0.004, M["walnut"], bc, segs=8)
+    prev = p_
+sphere("SpecimenJar_SerpentHead", (prev[0], prev[1], prev[2] + 0.015), 0.016, M["walnut"], bc, (1.4, 1.0, 0.8))
+box("SpecimenJar_Label", (SJX - 0.05, SJY - 0.097, BTOP + 0.06), (SJX + 0.05, SJY - 0.093, BTOP + 0.12), M["note"], bc)
+# the owl, on a turned stand, staring out over the room
+def owl(name, loc, c):
+    x, y, z = loc
+    P = [lathe(f"{name}_Stand", [(0, 0), (0.09, 0), (0.09, 0.025), (0.03, 0.04), (0.025, 0.06), (0, 0.06)], (x, y, z), M["walnut"], c, 18),
+         sphere(f"{name}_Body", (x, y, z + 0.17), 0.1, M["owl"], c, (0.9, 0.8, 1.2)),
+         sphere(f"{name}_Breast", (x, y - 0.035, z + 0.16), 0.08, M["owl_pale"], c, (0.85, 0.6, 1.1)),
+         sphere(f"{name}_Head", (x, y, z + 0.32), 0.075, M["owl"], c, (1.15, 0.9, 0.9))]
+    for sx in (-1, 1):
+        P.append(sphere(f"{name}_Wing_{sx}", (x + sx * 0.08, y + 0.01, z + 0.17), 0.08, M["owl"], c, (0.35, 0.8, 1.35)))
+        P.append(sphere(f"{name}_Disc_{sx}", (x + sx * 0.034, y - 0.058, z + 0.325), 0.034, M["owl_pale"], c, (1.0, 0.4, 1.0)))
+        P.append(sphere(f"{name}_Eye_{sx}", (x + sx * 0.034, y - 0.072, z + 0.327), 0.014, M["ebony"], c, (1.0, 0.5, 1.0), segs=(10, 6)))
+        P.append(rod(f"{name}_Tuft_{sx}", (x + sx * 0.05, y - 0.01, z + 0.37), (x + sx * 0.075, y - 0.0, z + 0.43), 0.018, M["owl"], c, 0.003, 6))
+        P.append(rod(f"{name}_Talon_{sx}", (x + sx * 0.03, y - 0.04, z + 0.075), (x + sx * 0.035, y - 0.07, z + 0.06), 0.008, M["ebony"], c, 0.003, 6))
+    P.append(rod(f"{name}_Beak", (x, y - 0.07, z + 0.31), (x, y - 0.085, z + 0.285), 0.011, M["ebony"], c, 0.002, 6))
+    return join(name, P, loc)
+owl("Owl", (5.02, D - 0.2, BTOP), bc)
+enlarge("Owl", (5.02, D - 0.2, BTOP), 1.5)
+enlarge("SpecimenJar", (SJX, SJY, BTOP), 1.45)
 for tag, a, b in [("L", 0.32, 0.85), ("R", 5.55, 6.05)]:
     box(f"WallpaperStrip_{tag}", (a, D - 0.012, 0.18), (b, D, H - 0.25), M["damask"], bc)
 # The Devil's-foot root, pressed and framed, on the left strip; the dancing men, pinned up on
@@ -353,9 +556,11 @@ for x0, x1 in ((RX0 - 0.07, RX0), (RX1, RX1 + 0.07)):
 # clawed feet: tall and gothic, its back a pointed arch, tufted deep and crowned with finials.
 ch = C["05_Station_ThinkingChair"]
 CHX, CHY = 1.0, 3.55         # by the fire, in the corner between the hall door and the bookcase
+# pale tufted upholstery, as in the plate, so the chair stands out light against the dark bookcase
+CHAIR_UP = mat("chair_upholstery", 0.66)
 chair_parts = []
-chair_parts.append(soft(box("Chair_Seat", (-0.4, -0.36, 0.17), (0.4, 0.42, 0.47), M["leather"], ch, 0.05, 2), 1))
-chair_parts.append(soft(box("Chair_Cushion", (-0.31, -0.42, 0.47), (0.31, 0.3, 0.6), M["leather"], ch, 0.06, 2)))
+chair_parts.append(soft(box("Chair_Seat", (-0.4, -0.36, 0.17), (0.4, 0.42, 0.47), CHAIR_UP, ch, 0.05, 2), 1))
+chair_parts.append(soft(box("Chair_Cushion", (-0.31, -0.42, 0.47), (0.31, 0.3, 0.6), CHAIR_UP, ch, 0.06, 2)))
 BACK_R, BACK_SPRING = 0.43, 1.2
 def lancet(x):
     """A pointed (equilateral) arch: each side an arc of radius 2R struck from the opposite spring."""
@@ -363,16 +568,16 @@ def lancet(x):
 APEX = lancet(0)
 back_outline = [(-BACK_R, 0.45), (BACK_R, 0.45)] + [(BACK_R - k * BACK_R / 16, lancet(BACK_R - k * BACK_R / 16)) for k in range(17)] \
              + [(-k * BACK_R / 16, lancet(k * BACK_R / 16)) for k in range(1, 17)]
-back = slab_xz("Chair_Back", back_outline, 0.3, 0.48, M["leather"], ch)
+back = slab_xz("Chair_Back", back_outline, 0.3, 0.48, CHAIR_UP, ch)
 b_ = back.modifiers.new("Bevel", "BEVEL"); b_.width = 0.04; b_.segments = 3; b_.limit_method = "ANGLE"
 chair_parts.append(back)
 for sx in (-1, 1):
     ear = [(0.42, 1.66), (0.24, 1.6), (0.04, 1.44), (-0.12, 1.18), (-0.17, 0.92), (-0.1, 0.74), (0.0, 0.66), (0.42, 0.66)]
-    wing = prism(f"Chair_Wing_{sx}", ear, 0.36 * sx - 0.055, 0.36 * sx + 0.055, M["leather"], ch)
+    wing = prism(f"Chair_Wing_{sx}", ear, 0.36 * sx - 0.055, 0.36 * sx + 0.055, CHAIR_UP, ch)
     bw = wing.modifiers.new("Bevel", "BEVEL"); bw.width = 0.035; bw.segments = 3; bw.limit_method = "ANGLE"
     chair_parts.append(wing)
-    chair_parts.append(soft(box(f"Chair_ArmPanel_{sx}", (0.4 * sx - 0.07, -0.38, 0.17), (0.4 * sx + 0.07, 0.36, 0.64), M["leather"], ch, 0.03, 2), 1))
-    roll = cyl(f"Chair_ArmRoll_{sx}", (0.42 * sx, -0.44, 0.66), 0.085, 0.8, M["leather"], ch, 20)
+    chair_parts.append(soft(box(f"Chair_ArmPanel_{sx}", (0.4 * sx - 0.07, -0.38, 0.17), (0.4 * sx + 0.07, 0.36, 0.64), CHAIR_UP, ch, 0.03, 2), 1))
+    roll = cyl(f"Chair_ArmRoll_{sx}", (0.42 * sx, -0.44, 0.66), 0.085, 0.8, CHAIR_UP, ch, 20)
     roll.rotation_euler = (-math.pi / 2, 0, 0); chair_parts.append(roll)
     scroll = cyl(f"Chair_ArmScroll_{sx}", (0.42 * sx, -0.455, 0.66), 0.06, 0.02, M["ebony"], ch, 20)
     scroll.rotation_euler = (-math.pi / 2, 0, 0); chair_parts.append(scroll)
@@ -473,18 +678,28 @@ side_chair("SideChair_Fleur", (4.75, 3.65, 0), 200, fu)
 dk = C["06_Station_Desk"]
 DKX, DKY = 5.92, 0.5                       # its centre; the top runs y -0.42..1.42, x 5.5..6.34
 desk = empty("Desk", (DKX, DKY, 0), dk)
-parts = [box("Desk_Top", (-0.42, -0.92, 0.76), (0.42, 0.92, 0.8), M["walnut"], dk, 0.01),
-         box("Desk_TopEdge", (-0.425, -0.925, 0.735), (0.425, 0.925, 0.76), M["ebony"], dk, 0.006),
-         box("Desk_Apron", (-0.38, -0.44, 0.62), (0.4, 0.44, 0.735), M["walnut"], dk),
-         box("Desk_ApronDrawer", (-0.39, -0.36, 0.635), (-0.38, 0.36, 0.72), M["ebony"], dk),
-         box("Desk_KneeBack", (0.3, -0.44, 0.06), (0.34, 0.44, 0.62), M["walnut"], dk)]
+# pale wood, as in the plate: two pedestals of three drawers and a centre drawer, every front a raised
+# panel in a moulded frame, with one round knob at its centre, all on a dark plinth
+DW = mat("desk_oak", 0.72)
+DWD = mat("desk_oak_shade", 0.5)                  # the frames' sunk margins, a tone down
+parts = [box("Desk_Top", (-0.42, -0.92, 0.76), (0.42, 0.92, 0.8), DW, dk, 0.01),
+         box("Desk_TopEdge", (-0.425, -0.925, 0.735), (0.425, 0.925, 0.76), DWD, dk, 0.006),
+         box("Desk_Apron", (-0.38, -0.44, 0.62), (0.4, 0.44, 0.735), DW, dk),
+         box("Desk_KneeBack", (0.3, -0.44, 0.06), (0.34, 0.44, 0.62), DWD, dk)]
+def drawer(tag, y0, y1, z0, z1):
+    # the drawer front, a sunk margin round it, and a raised panel standing proud inside the margin
+    parts.append(box(f"Desk_Drawer_{tag}", (-0.408, y0, z0), (-0.4, y1, z1), DWD, dk, 0.002))
+    m = 0.028
+    parts.append(box(f"Desk_DrawerPanel_{tag}", (-0.416, y0 + m, z0 + m), (-0.406, y1 - m, z1 - m), DW, dk, 0.004))
+    parts.append(lathe(f"Desk_Knob_{tag}", [(0, 0), (0.008, 0), (0.007, 0.012), (0.017, 0.022), (0.014, 0.032), (0, 0.034)],
+                       (-0.414, (y0 + y1) / 2, (z0 + z1) / 2), M["brass"], dk, 14))
+    parts[-1].rotation_euler = (0, math.radians(-90), 0)
 for side, (y0_, y1_) in (("L", (-0.9, -0.44)), ("R", (0.44, 0.9))):
-    parts.append(box(f"Desk_Pedestal_{side}", (-0.4, y0_, 0.08), (0.4, y1_, 0.735), M["walnut"], dk, 0.006))
-    parts.append(box(f"Desk_Plinth_{side}", (-0.41, y0_ - 0.01, 0.0), (0.41, y1_ + 0.01, 0.08), M["ebony"], dk, 0.004))
-    for k, (z0_, z1_) in enumerate([(0.12, 0.32), (0.35, 0.52), (0.55, 0.71)]):
-        parts.append(box(f"Desk_Drawer_{side}{k}", (-0.41, y0_ + 0.04, z0_), (-0.4, y1_ - 0.04, z1_), M["ebony"], dk, 0.003))
-        parts.append(sphere(f"Desk_Knob_{side}{k}", (-0.425, (y0_ + y1_) / 2, (z0_ + z1_) / 2), 0.016, M["brass"], dk))
-parts.append(sphere("Desk_Knob_Apron", (-0.4, 0.0, 0.68), 0.014, M["brass"], dk))
+    parts.append(box(f"Desk_Pedestal_{side}", (-0.4, y0_, 0.08), (0.4, y1_, 0.735), DW, dk, 0.006))
+    parts.append(box(f"Desk_Plinth_{side}", (-0.415, y0_ - 0.012, 0.0), (0.412, y1_ + 0.012, 0.08), M["ebony"], dk, 0.004))
+    for k, (z0_, z1_) in enumerate([(0.11, 0.315), (0.335, 0.52), (0.54, 0.715)]):
+        drawer(f"{side}{k}", y0_ + 0.025, y1_ - 0.025, z0_, z1_)
+drawer("Apron", -0.4, 0.4, 0.635, 0.725)
 for p in parts: p.parent = desk
 side_chair("DeskChair", (5.24, 0.5, 0), 90, dk)    # faces the desk
 DZ0 = 0.8                                           # the top of the desk
@@ -595,8 +810,29 @@ nt = turn(box("Note", (2.55, 1.45, 0.6), (2.8, 1.72, 0.602), M["note"], pb), (0,
 face_material(nt, M["paper"], lambda n: abs(n.z) < 0.5)
 # Bell jar with a small bird skeleton-ish bone (whimsy) on the desk side of the table
 lathe("BellJar", [(0.0, 0.0), (0.07, 0.0), (0.07, 0.14), (0.06, 0.18), (0.03, 0.2), (0.012, 0.21), (0.015, 0.235), (0, 0.24)],
-      (3.85, 1.85, 0.6), M["glass"], pb, 20)
-lathe("BellJar_Base", [(0, 0), (0.085, 0), (0.085, 0.02), (0, 0.02)], (3.85, 1.85, 0.6), M["ebony"], pb, 20)
+      (3.9, 1.93, 0.6), M["glass"], pb, 20)
+lathe("BellJar_Base", [(0, 0), (0.085, 0), (0.085, 0.02), (0, 0.02)], (3.9, 1.93, 0.6), M["ebony"], pb, 20)
+# and the rest of what is on the table: his second violin and a bow across it, a book lying open,
+# a skull, a round flask with something in it, a bottle of ink, and the lens
+TZ_ = 0.6
+violin("Table_Fiddle", (2.68, 1.92, TZ_ + 0.016), (0, 0, math.radians(-84)), pb)
+violin_bow("Table_Fiddle_Bow", (2.47, 1.71, TZ_ + 0.008), (3.08, 2.03, TZ_ + 0.03), pb)
+OBX_, OBY_ = 3.27, 1.4
+desk_cover = box("Table_Book_Cover", (OBX_ - 0.16, OBY_ - 0.11, TZ_), (OBX_ + 0.16, OBY_ + 0.11, TZ_ + 0.008), BOOKS[1], pb, 0.003)
+turn(desk_cover, (0, 0, 0.08))
+for sx in (-1, 1):
+    pg_ = box(f"Table_Book_Pages_{sx}", (OBX_ + sx * 0.077 - 0.072, OBY_ - 0.1, TZ_ + 0.008), (OBX_ + sx * 0.077 + 0.072, OBY_ + 0.1, TZ_ + 0.026), M["note"], pb, 0.004)
+    turn(pg_, (0, -sx * 0.08, 0.08))
+    face_material(pg_, M["paper"], lambda n: n.z < 0.9)
+skull("Skull_Table", (3.76, 1.64, TZ_), (0, 0, math.radians(28)), pb)
+sphere("Table_Flask", (3.57, 1.95, TZ_ + 0.06), 0.06, M["glass"], pb)
+sphere("Table_Flask_Liquor", (3.57, 1.95, TZ_ + 0.045), 0.048, M["log"], pb, (1, 1, 0.6))
+rod("Table_Flask_Neck", (3.57, 1.95, TZ_ + 0.11), (3.57, 1.95, TZ_ + 0.2), 0.014, M["glass"], pb)
+cyl("Table_Flask_Cork", (3.57, 1.95, TZ_ + 0.195), 0.015, 0.02, M["walnut"], pb, 10)
+lathe("Table_InkBottle", [(0, 0), (0.03, 0), (0.032, 0.05), (0.014, 0.065), (0.012, 0.08), (0, 0.08)], (3.94, 1.4, TZ_), M["ebony"], pb, 14)
+lathe("Table_Lens_Rim", [(0.042, 0), (0.05, 0), (0.05, 0.008), (0.042, 0.008)], (3.6, 1.38, TZ_ + 0.003), M["brass"], pb, 24)
+cyl("Table_Lens_Glass", (3.6, 1.38, TZ_ + 0.004), 0.042, 0.003, M["glass"], pb, 24)
+rod("Table_Lens_Handle", (3.645, 1.345, TZ_ + 0.008), (3.76, 1.27, TZ_ + 0.012), 0.009, M["ebony"], pb)
 # a candle in a glass beside the box, out until one comes to look at the box: then the viewer lights it
 # (its flame is exported unbaked, and its light is drawn live)
 lathe("BoxLamp_Stick", [(0, 0), (0.07, 0), (0.072, 0.012), (0.03, 0.03), (0.016, 0.06), (0.014, 0.2), (0.024, 0.22), (0.03, 0.235), (0, 0.235)],
@@ -746,7 +982,7 @@ framed("Portrait_Gordon", "portrait_gordon", pr, "S", 5.3, 5.62, 2.15, 2.57, bor
 framed("Portrait_Beecher", "portrait_beecher", pr, "S", 5.82, 6.14, 2.15, 2.57, border=0.03)
 
 # ---- the Gloria Scott, centred over the desk between the two windows
-framed("Print_GloriaScott", "gloria", pr, "E", DKY - 0.41, DKY + 0.41, 1.72, 2.34)
+framed("Print_GloriaScott", "gloria", pr, "E", DKY - 0.5, DKY + 0.5, 1.8, 2.56, border=0.055)
 
 # ---- the woman's photograph, propped on the desk, facing the chair
 ph = art("Desk_Photo", "woman", (6.2, 0.62, 0.8), (6.212, 0.72, 0.939), pr, FACE_W)

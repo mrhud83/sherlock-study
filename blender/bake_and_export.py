@@ -183,11 +183,25 @@ def write_ink(o):
         if pat == PAT_BOOK:
             emit = book_var.get(p.index, 0.5)
         raw = [face_uv(me.vertices[me.loops[li].vertex_index].co, n, False, None) for li in p.loop_indices]
+        # a picture hung crooked (o["atlas_tilt"], radians, turned about the wall's normal): turn its
+        # face coordinates back level first, so the picture fills its tilted canvas square
+        tilt = float(o.get("atlas_tilt", 0.0)) if decal else 0.0
+        if tilt:
+            cu, cv = sum(r[0] for r in raw) / len(raw), sum(r[1] for r in raw) / len(raw)
+            ct, st_ = math.cos(tilt), math.sin(tilt)
+            raw = [(cu + (r[0] - cu) * ct - (r[1] - cv) * st_, cv + (r[0] - cu) * st_ + (r[1] - cv) * ct) for r in raw]
         bounds = ((min(r[0] for r in raw), min(r[1] for r in raw)), (max(r[0] for r in raw), max(r[1] for r in raw)))
         if pat == PAT_ATLAS and not cell:
             raise RuntimeError(f"{o.name}: atlas material without an atlas cell")
         for li, r in zip(p.loop_indices, raw):
-            if decal:
+            if decal and tilt:
+                (bu0, bv0), (bu1, bv1) = bounds
+                fu, fv = (r[0] - bu0) / max(bu1 - bu0, 1e-6), (r[1] - bv0) / max(bv1 - bv0, 1e-6)
+                if pat == PAT_ATLAS:
+                    u0, v0, u1, v1 = cell["rect"]
+                    fu, fv = u0 + fu * (u1 - u0), v0 + fv * (v1 - v0)
+                uv.data[li].uv = (fu, fv)
+            elif decal:
                 fu, fv = face_uv(me.vertices[me.loops[li].vertex_index].co, n, decal, bounds)
                 if rot == 1:
                     fu, fv = 1 - fv, fu
