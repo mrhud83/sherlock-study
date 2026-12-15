@@ -9,9 +9,6 @@
 import * as THREE from 'three/webgpu';
 import { b } from '../engine/coords.js';
 
-import { outsideFloor, groundHeight, stairRoute } from './baker-stairs.js';
-import { addBakerStairs } from './baker-stair-mesh.js';
-
 // Where one can stand (or sit), what one looks at, and the few words shown at the top.
 // sit: true places are seats: one walks to `stand` at standing height, turns round, and sits.
 const STATIONS = [
@@ -35,11 +32,8 @@ const STATIONS = [
     caption: 'Your monographs: on tobacco ash, and the index, Vampires to Vipers.' },
   { slug: 'reference', label: 'The Reference Shelf', pos: [4.88, 3.85, 1.55], at: [4.88, 5.2, 1.42], fov: 46,
     caption: 'Bradshaw, for the trains. The Giant Rat of Sumatra, for another day.' },
-  // the door: one walks up to it, it swings open onto the landing, and one goes down and out into the street
-  { slug: 'door', label: 'The Door', pos: [1.5, -1.75, 1.62], at: [1.5, -4.2, 1.2], fov: 62, through: 'street',
-    caption: 'Seventeen steps down to Baker Street. Most visitors never count them.' },
-  { slug: 'street', label: 'Baker Street', pos: [8.4, -0.6, -2.63], at: [20.4, 1.4, -2.2], fov: 60,
-    caption: 'Baker Street, and the fog coming down. Someone is waiting under the lamp.' },
+  { slug: 'door', label: 'The Door', pos: [1.5, -1.75, 1.62], at: [1.5, -2.6, 1.35], fov: 62,
+    caption: 'Footsteps pass on the other side.' },
   { slug: 'clock', label: 'The Clock', pos: [2.65, -1.05, 1.75], at: [2.65, -2.6, 1.65], fov: 50,
     caption: 'Stopped at a quarter past four. Nobody may wind it.' },
   { slug: 'chemistry', label: 'The Chemical Corner', short: 'Chemistry', pos: [1.95, -1.5, 1.75], at: [0, -1.5, 1.45], fov: 56,
@@ -114,8 +108,7 @@ const OBSTACLES = [
   { rect: [-0.3, 0.88, 0.3, 5.3] },
   { rect: [5.38, -0.5, 6.5, 1.58] },    // the desk, between the two east windows
   { rect: [5.3, -2.6, 5.92, -1.95] },    // the little table at the settee's end
-  { rect: [-0.6, -2.95, 1.22, -2.4] },    // the south wall, either side of the door to the landing
-  { rect: [1.78, -2.95, 6.7, -2.4] },
+  { rect: [-0.6, -2.95, 6.7, -2.4] },     // south wall and closed study door
   { rect: [-2.62, 1.02, -1.38, 1.5] },   // the hall table
   { rect: [4.95, 0.2, 5.55, 0.8] },      // the desk chair
   { rect: [4.45, 3.35, 5.05, 3.95] },    // the side chair by the right bookcase
@@ -123,7 +116,7 @@ const OBSTACLES = [
   { rect: [1.8, 4.03, 2.3, 4.53] },      // the coal scuttle
   { rect: [4.05, 4.23, 4.55, 4.73] },    // the tall urn by the hearth
 ];
-const FLOOR = [[0.3, -2.3, 6.1, 4.85], [-0.4, 0.12, 0.4, 0.88], [-4.35, -0.2, -0.25, 1.3], [1.1, -2.75, 1.9, -2.2], [0.45, -4.25, 2.65, -2.7]];
+const FLOOR = [[0.3, -2.3, 6.1, 4.85], [-0.4, 0.12, 0.4, 0.88], [-4.35, -0.2, -0.25, 1.3]];
 
 // Outside: the lit windows across Baker Street, and a cat on a scullery roof in the mews.
 // The people in the windows act little scenes on a loop (src/engine/figures.js).
@@ -150,8 +143,6 @@ export default {
   name: 'The Detective’s Study',
   glb: 'study.glb',
   stations: STATIONS,
-  // the study door swings open, out onto the landing, as one comes up to it
-  door: { name: 'StudyDoor', open: -1.5, at: [1.5, -2.6, 1.2], near: 1.5 },
   start: 'entry',                          // just inside the shut door, looking across to the far corner
   // the quick places, slid out in a stack on the right
   anchors: ['chair', 'box', 'chemistry', 'desk'],
@@ -160,8 +151,7 @@ export default {
   figures: FIGURES,
   // dark windows across the street where, now and then, someone lights a lamp, and later puts it out
   streetLights: { prefix: 'StreetLit_', every: 20, stay: 20, jitter: 6 },
-  floor: [...FLOOR, ...outsideFloor],
-  groundHeight, stairRoute, addArchitecture: addBakerStairs,
+  floor: FLOOR,
   movables: ['Violin', 'BoxLamp', 'StudyDoor'],
   // a candle on a tall stick by the box, lit when one comes to look at the clues (its light drawn live)
   lamps: [{ station: 'box', flame: 'BoxLamp_Flame', power: 0.42 }],

@@ -276,9 +276,6 @@ export function createInkMaterial({ lightmap, lightScale = 1, patterns, decals, 
     const bookShade = clamp(bookL.mul(exposure).add(shade.mul(0.2)), 0, 0.92).pow(1.25);
     const bookTone = select(isBook, hash(bookVar.mul(911).add(7)).mul(0.7).add(0.6), float(1));
     const value = albedo.mul(bookTone).min(1).mul(select(isBook, bookShade, shade)).mul(falloff).toVar();
-    // the rug is lit by the fire: pale on the hearth side, sinking into shadow across the room
-    const rugFire = smoothstep(4.2, 1.2, fireDist);
-    value.assign(select(is(PAT.RUG), value.mul(rugFire.mul(0.55).add(0.72)).min(1), value));
     // the sky dome: drawn by direction, not position — darkest overhead, paler toward the
     // horizon, and a glow of pale paper round the moon
     const isSky = is(PAT.SKY);
@@ -304,8 +301,8 @@ export function createInkMaterial({ lightmap, lightScale = 1, patterns, decals, 
     // metres per pixel, and the stroke spacing that keeps pen lines ~strokePx apart
     const fp = max(length(fwidth(q)).mul(0.7071), 1e-5).toVar();
     const BASE = 0.003;
-    // the rug is shaded with a finer pen than the rest, as the plate does it
-    const lvl = log2(fp.mul(inkParams.strokePx).mul(select(is(PAT.RUG), 0.75, 1.0)).div(BASE)).max(0);
+    const ground = is(PAT.RUG).or(is(PAT.FLOOR));
+    const lvl = log2(fp.mul(inkParams.strokePx).div(BASE)).max(0);
     const l0 = floor(lvl);
     const fade = smoothstep(0.0, 1.0, fract(lvl));
     const sp0 = exp2(l0).mul(BASE);
@@ -319,8 +316,9 @@ export function createInkMaterial({ lightmap, lightScale = 1, patterns, decals, 
     const bookTilt = hash(bookVar.mul(577).add(3)).sub(0.5).mul(0.3);
     // walls, panelling and the sides of furniture are engraved upright, as in the plate; floors and
     // table tops along their boards; books by their own rule
-    const a0 = select(bookUp, float(Math.PI / 2).add(bookTilt),
+    const roomAngle = select(bookUp, float(Math.PI / 2).add(bookTilt),
       select(isY.and(isSky.not()), float(Math.PI / 2), select(isBook, float(0), float(Math.PI / 2))).add(select(isBook, bookTilt, tilt.mul(0.4))));
+    const a0 = select(ground, select(isY, float(Math.PI / 2), float(0)).add(tilt), roomAngle);
     const d0 = vec2(cos(a0), sin(a0));
     // as an engraver builds tone: along the form, then across at ~43 degrees, then nearly square to
     // the first (diamonds, never the triangles three 60-degree families make)
@@ -330,7 +328,7 @@ export function createInkMaterial({ lightmap, lightScale = 1, patterns, decals, 
 
     // the pen takes over from the wash only in the deeper shadow: hd is that part of the shade, 0..1,
     // and with no wash at all (wash 0) it is the whole of it, as before
-    const hd = mix(dark, clamp(dark.sub(inkParams.hatchFrom).div(inkParams.hatchFrom.oneMinus()), 0, 1).mul(0.94), inkParams.wash).toVar();
+    const hd = mix(dark, clamp(dark.sub(inkParams.hatchFrom).div(inkParams.hatchFrom.oneMinus()), 0, 1).mul(0.94), select(ground, 0.0, inkParams.wash)).toVar();
     const pres1 = smoothstep(0.03, 0.32, hd), pres2 = smoothstep(0.3, 0.56, hd);
     const pres3 = smoothstep(0.52, 0.76, hd), pres4 = smoothstep(0.72, 0.9, hd), pres5 = smoothstep(0.86, 0.94, hd);
     // the engraver's fine line: sparse in the light, closer in the shade, always thin
@@ -346,14 +344,13 @@ export function createInkMaterial({ lightmap, lightScale = 1, patterns, decals, 
       // the deepest shadow: one more crossing, the other diagonal, still with paper between
       const a3 = a0.sub(0.75);
       const L5 = strokes(q, vec2(cos(a3), sin(a3)), sp.mul(1.03), fp, pres5, heavy.mul(0.15), 5);
-      // floorboards take only the long strokes along the grain, never a cross-hatch: their shade is the wash's
-      const w = inkParams.hatchWeight.mul(select(is(PAT.FLOOR), 0.0, 1.0));
-      return LE.oneMinus().mul(L1.oneMinus()).mul(L2.mul(w).oneMinus()).mul(L3.mul(w).oneMinus()).mul(L4.mul(w).oneMinus()).mul(L5.mul(w).oneMinus()).oneMinus();
+      const w = inkParams.hatchWeight;
+      return select(ground, float(1), LE.oneMinus()).mul(L1.oneMinus()).mul(L2.mul(w).oneMinus()).mul(L3.mul(w).oneMinus()).mul(L4.mul(w).oneMinus()).mul(L5.mul(w).oneMinus()).oneMinus();
     };
     const hatch = mix(hatchAt(sp0), hatchAt(sp1), fade).toVar();
 
     // ---- patterns and decals (ink coverage 0..1)
-    const rugPat = float(0);   // (the rug carries no stamped pattern: the plate shades it in etched line alone)
+    const rugPat = texture(patterns, uv0.div(0.32)).z.oneMinus().mul(select(is(PAT.RUG), 0.85, 0.0));
     const pat = texture(patterns, uv0.div(0.4)).x.oneMinus().mul(select(is(PAT.DAMASK), 1.0, 0.0))
       .add(texture(patterns, uv0.div(0.14)).y.oneMinus().mul(select(is(PAT.FLEUR), 0.9, 0.0)))
       .add(rugPat)
@@ -404,7 +401,7 @@ export function createInkMaterial({ lightmap, lightScale = 1, patterns, decals, 
     // silhouette: only a breath of paper shows through where the light is on them
     const inky = smoothstep(0.12, 0.035, albedo).mul(select(keepsLight.or(is(PAT.ATLAS)), 0.0, 1.0)).mul(fireboxLit.oneMinus());
     washed.assign(mix(washed, color(INK).mul(shade.mul(0.45).add(1.0)), inky.mul(0.97)));
-    let col = mix(washed, color(INK), coverage);
+    let col = mix(select(ground, color(PAPER), washed), color(INK), coverage);
 
     // ---- the fire, drawn: bright paper, with fine wavering lines running up each tongue that crowd
     // toward its tip (the white-hot heart is left bare), redrawn with each stop-motion frame
