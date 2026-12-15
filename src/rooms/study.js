@@ -212,8 +212,7 @@ export default {
   },
   // night: deep shadow indoors with lit pools kept bright; outside darker still, a little mist, and
   // the moon low in the south-west (its direction from the room, three.js axes)
-  ink: { strokePx: 5.1, wash: 0.27, washBase: 0.08, washGrain: 0.22, hatchFrom: 0.22,
-    exposure: 1.25, gamma: 1.05, outdoorExposure: 1.2, outdoorGamma: 1.7, fogNear: 10, fogFar: 120, fogMax: 0.22, fogMin: 0.0,
+  ink: { exposure: 1.25, gamma: 1.05, outdoorExposure: 1.2, outdoorGamma: 1.7, fogNear: 10, fogFar: 120, fogMax: 0.22, fogMin: 0.0,
     firePos: [3.2, 0.4, -4.83], fireFlicker: 0.16,
     // what the books are lit by (three.js axes, strength): the piano lamp, the candle on the mantel by
     // the skull (it lights the left-hand case, as the lamp does the right), the cabinet lamp, and the

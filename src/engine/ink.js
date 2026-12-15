@@ -334,7 +334,7 @@ export function createInkMaterial({ lightmap, lightScale = 1, patterns, decals, 
     const pres1 = smoothstep(0.03, 0.32, hd), pres2 = smoothstep(0.3, 0.56, hd);
     const pres3 = smoothstep(0.52, 0.76, hd), pres4 = smoothstep(0.72, 0.9, hd), pres5 = smoothstep(0.86, 0.94, hd);
     // the engraver's fine line: sparse in the light, closer in the shade, always thin
-    const presE = inkParams.engrave.mul(smoothstep(0.06, 0.72, dark).mul(0.78).add(0.16)).mul(select(is(PAT.ATLAS), 0.3, 1.0));
+    const presE = inkParams.engrave.mul(dark.mul(0.6).add(0.4)).mul(select(is(PAT.ATLAS), 0.3, 1.0));
     const hatchAt = (sp) => {
       const LE = strokes(q.add(half.mul(sp.mul(0.25))), d0, sp.mul(0.5), fp, presE, float(0.16), 6).mul(0.55);
       const L1 = strokes(q, d0, sp, fp, pres1, hd.mul(0.1).add(0.12), 1).mul(inkParams.hatchWeight);
@@ -511,9 +511,7 @@ export function createInkPipeline(renderer, scene, camera) {
     const pq = vec3(uvc.mul(screenSize).div(38.0), 0.0);
     const press = mx_noise_float(pq).mul(0.5).add(0.5);
     const lift = smoothstep(0.80, 0.86, mx_noise_float(pq.mul(2.7).add(vec3(5.1, 1.3, 0))).mul(0.5).add(0.5));
-    // Leave fine interior creases light and give silhouettes a firmer nib.
-    const pressure = press.mul(0.38).add(0.48).add(eDepth.mul(0.34));
-    const inked = mix(base, color(INK), edge.mul(pressure).mul(lift.mul(0.7).oneMinus()).min(1).mul(0.9));
+    const inked = mix(base, color(INK), edge.mul(press.mul(0.35).add(0.72)).mul(lift.mul(0.7).oneMinus()).min(1).mul(0.9));
 
     // paper: fine grain plus soft mottling
     const pix = uvc.mul(screenSize);
@@ -534,7 +532,7 @@ export function createInkPipeline(renderer, scene, camera) {
       const maskAt = (o) => idsTex.sample(uvc.add(o.mul(gpx))).w;
       const mC = maskAt(vec2(0, 0));
       let halo = float(0), rim = float(0);
-      const RINGS = [[1.5, 0.0, 10], [3.0, 0.6, 10], [5.5, 0.4, 12]];
+      const RINGS = [[1.5, 0.0, 6], [3.0, 0.6, 6], [5.5, 0.4, 8]];
       for (const [rad, wgt, n] of RINGS) {
         for (let k = 0; k < n; k++) {
           const a = (k / n + rad * 0.07) * Math.PI * 2;

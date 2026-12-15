@@ -49,7 +49,8 @@ export async function start(room) {
   const canvas = document.querySelector('#view');
   const forceWebGL = new URLSearchParams(location.search).has('webgl');
   const renderer = new THREE.WebGPURenderer({ canvas, antialias: false, forceWebGL });
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+  const pixelRatioCap = matchMedia('(pointer: coarse)').matches ? 1.25 : 1.5;
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio, pixelRatioCap));
   renderer.toneMapping = THREE.NoToneMapping;       // it's a drawing: paper is paper
   await renderer.init();
   const backend = renderer.backend.isWebGPUBackend ? 'WebGPU' : 'WebGL2';
@@ -517,7 +518,9 @@ export async function start(room) {
   function resize() {
     const w = canvas.clientWidth, h = canvas.clientHeight;
     if (!w || !h) return;
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    const ratio = Math.min(window.devicePixelRatio, pixelRatioCap, Math.sqrt(2200000 / (w * h)));
+    renderer.setPixelRatio(ratio);
+    inkParams.strokePx.value = 4 * ratio / Math.min(window.devicePixelRatio, 2);
     renderer.setSize(w, h, false);
     camera.aspect = w / h;
     // outlines a little under a CSS pixel wide: fine pen, not a felt tip
