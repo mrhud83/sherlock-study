@@ -32,7 +32,7 @@ const TAP_PX = 7;
 // how far a word recedes with each wrong guess (scale, opacity); the third takes it away
 const RECEDE = [[1, 1], [0.86, 0.84], [0.74, 0.7]];
 
-export function createWordGame({ canvas, sets, decoys, decoysPerRound = 3, music, onState, instructions }) {
+export function createWordGame({ canvas, sets, decoys, decoysPerRound = 3, music, onState, onConnect, instructions }) {
   const root = document.createElement('div');
   root.id = 'words';
   root.innerHTML = `
@@ -183,6 +183,7 @@ export function createWordGame({ canvas, sets, decoys, decoysPerRound = 3, music
   function connect(three) {
     selected = [];
     solved.add(three[0].set); roundMade++;
+    onConnect?.(sets[three[0].set].name);
     // they glide together, a little above where they met, and glow
     const cx = three.reduce((a, w) => a + w.x, 0) / 3, cy = three.reduce((a, w) => a + w.y, 0) / 3;
     const total = three.reduce((a, w) => a + w.w, 0) + 16;
@@ -203,7 +204,7 @@ export function createWordGame({ canvas, sets, decoys, decoysPerRound = 3, music
   }
   // the round is over when no set is left whole among the words still floating
   function check() {
-    const alive = words.filter(pressable);
+    const alive = words.filter(w => w.state === 'wait' || pressable(w));
     const left = sets.some((s, i) => !solved.has(i) && alive.filter((w) => w.set === i).length === 3);
     if (left) return;
     setTimeout(() => {
@@ -220,7 +221,7 @@ export function createWordGame({ canvas, sets, decoys, decoysPerRound = 3, music
     const said = root.querySelector('.said'), line = root.querySelector('.line');
     if (all >= n) {
       said.textContent = `All ${N(n)} connections made.`;
-      line.textContent = 'Every thread in hand. Now to put the case together.';
+      line.textContent = 'Watson has entered the anatomical connection in the casebook.';
     } else {
       const made = roundMade === 1 ? 'one connection' : `${N(roundMade)} connections`;
       said.textContent = all > roundMade ? `You made ${made} this time: ${N(all)} of ${N(n)} in all.`
