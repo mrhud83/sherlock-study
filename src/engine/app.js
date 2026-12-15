@@ -1,3 +1,4 @@
+import { createSapphireCase, caseThoughts } from './sapphire-case.js';
 // The engine: renders a room as a pen-and-ink drawing and lets you walk about it.
 //
 //   start(room)   room = the description in src/rooms/<name>.js (see src/rooms/study.js)
@@ -206,6 +207,7 @@ export async function start(room) {
   // ---------------------------------------------------------------- going to places
   let speedNow = 0, yawRate = 0, pitchRate = 0;
   const drift = { yaw: 0, pitch: 0, pos: new THREE.Vector3() };   // what is left of an arrival, dying away
+  const casebook = createSapphireCase(goToSlug);
   function goTo(i, { instant = false, obstacles = null } = {}) {
     const s = STATIONS[i];
     if (portal?.busy) return;
@@ -215,6 +217,7 @@ export async function start(room) {
     }
     if (wordsLocked()) return;
     words?.dismiss();
+    casebook.depart();
     intro = null;
     if (current >= 0 && i !== current && current === portalStation) portal?.depart();
     if (i === portalStation) portal?.preload();
@@ -240,6 +243,7 @@ export async function start(room) {
   }
   function arrive() {
     const s = STATIONS[current];
+    casebook.arrive(s.slug);
     if (current === portalStation) portal?.arrive();
     lampsFor(s.slug);
     if (room.performance && current === bySlug[room.performance.station] && (pendingPerformance || s.autoplay)) perf?.start();
@@ -264,7 +268,7 @@ export async function start(room) {
     const at = current;
     wordsLoading ??= import('./wordgame.js').then(({ createWordGame }) => {
       words = createWordGame({
-        canvas, ...room.wordGame, music: thinking, instructions: introEl,
+        canvas, ...room.wordGame, sets: caseThoughts, onConnect: casebook.connect, music: thinking, instructions: introEl,
         onState: (st) => {
           lightsWant = st === 'playing' ? 1 : 0;
           document.body.classList.toggle('in-words', st === 'playing');
@@ -306,6 +310,7 @@ export async function start(room) {
     roam.reset(walk ? speedNow : 0);
     walk = null;
     current = -1;
+    casebook.depart();
     lampsFor(null);
     ui.select(-1);
   }
@@ -364,6 +369,10 @@ export async function start(room) {
     const destination = through && -view.pos.z > -2.65 && !room.groundHeight?.(view.pos.x, -view.pos.z) ? through : slug;
     const i = bySlug[destination];
     if (i !== undefined && (i !== current || walk)) goTo(i);
+    else if (i === current && !walk) {
+      if (destination === 'chair') startWords();
+      else casebook.arrive(destination);
+    }
   }
 
 

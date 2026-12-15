@@ -15,15 +15,15 @@ const STATIONS = [
   { slug: 'entry', label: 'The Study', pos: [1.235, -1.796, 1.749], at: [4.04, 2.344, 1.79], fov: 68,   // fitted to the reference plate (scripts/compare.mjs)
     // on a phone (portrait), further left: the whole fireplace, and a little of the window
     portrait: { at: [4.56, 4.37, 1.3], fov: 66 },
-    caption: 'Welcome home.' },
+    caption: 'A girl is waiting outside with her sister’s apron. Open Watson’s casebook.' },
   { slug: 'study', label: 'The Study', pos: [3.2, -1.9, 1.95], at: [3.2, 5.2, 1.8], fov: 58,
-    caption: 'Welcome home.' },
+    caption: 'A girl is waiting outside with her sister’s apron. Open Watson’s casebook.' },
   { slug: 'chair', label: 'The Chair', short: 'Chair', pos: [1.04, 3.52, 1.22], at: [3.46, 1.83, 0.95], fov: 60, sit: true, stand: [1.57, 3.15],
     caption: 'Connect three words, while you can.' },
   { slug: 'desk', label: 'The Desk', short: 'Conclusion', pos: [5.24, 0.5, 1.22], at: [5.76, 0.5, 0.8], fov: 54, desk: true,
     caption: 'Write your theory of the case for the world to behold.' },
   { slug: 'box', label: 'The Clues', short: 'Clues', pos: [3.22, 0.82, 1.6], at: [3.22, 1.72, 0.64], fov: 50,
-    caption: 'The clues: the box, six figures on its dial, and the note left with it. Look closely.' },
+    caption: 'Three hamper tags in the carrier’s box. The yard boy has the missing half of one.' },
   { slug: 'mantel', label: 'The Mantel', pos: [3.2, 2.45, 1.75], at: [3.2, 4.78, 1.62], fov: 52,
     caption: 'This very room, hung crooked over the fire; the skull, the candle, the clock. The cat thinks it is hers.' },
   { slug: 'window', label: 'The Window', pos: [6.02, 3.25, 1.5], at: [20.4, 3.0, -1.0], fov: 58,
@@ -37,7 +37,7 @@ const STATIONS = [
   { slug: 'clock', label: 'The Clock', pos: [2.65, -1.05, 1.75], at: [2.65, -2.6, 1.65], fov: 50,
     caption: 'Stopped at a quarter past four. Nobody may wind it.' },
   { slug: 'chemistry', label: 'The Chemical Corner', short: 'Chemistry', pos: [1.95, -1.5, 1.75], at: [0, -1.5, 1.45], fov: 56,
-    caption: 'Retort, spirit lamp and vials: the coal-tar experiment, still running.' },
+    caption: 'A rain-spattered dispatch slip. Perhaps the stamp will tell us where it went.' },
   { slug: 'moor', label: 'The Moor', pos: [1.9, 1.97, 1.95], at: [0, 1.97, 2.12], fov: 44,
     caption: 'Dartmoor, the Mire marked plain. In pencil, a hound’s footprints.' },
   { slug: 'settee', label: 'The Settee', pos: [4.12, -1.3, 1.22], at: [4.1, -2.08, 0.58], fov: 46,
@@ -160,7 +160,7 @@ export default {
   wordGame: {
     station: 'chair',
     introTitle: 'A train of thought',
-    intro: 'Words will drift up out of the dark. Find the three that belong together and press each in turn to join them. Some are only there to mislead.',
+    intro: 'The yard boy saw the goose swallow. Where could a stone lodge? Touch three related words to connect a thought. Watson will record the anatomical connection.',
     sets: [
       { name: 'the fire', words: ['ember', 'kindling', 'ash'] },
       { name: 'poison', words: ['arsenic', 'vial', 'dose'] },
