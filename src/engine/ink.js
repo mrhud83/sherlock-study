@@ -17,7 +17,7 @@ export const PAT = {
 };
 const linear = (hex) => new THREE.Color(hex);           // sRGB hex -> linear working colour
 export const PAPER = linear('#f8f2e5');
-export const INK = linear('#261f20');
+export const INK = linear('#000000');
 const FIRE_PAPER = linear('#fff7e2');   // the fire is drawn, like everything else: bright paper and fine lines
 const GLOW_HALO = PAPER;                // the outline glow is the paper's own cream, no new colour
 const GLOW_RIM = PAPER;
@@ -215,7 +215,8 @@ export function createInkMaterial({ lightmap, lightScale = 1, patterns, decals, 
     const contour = (v) => smoothstep(0.0, fwidth(v).max(0.012).mul(0.9), v.sub(0.53).abs());
     const mark = select(is(PAT.ATLAS), contour(printed), select(is(PAT.NOTE), drawing, contour(drawing)));
     const floorUV = vec2(positionWorld.x.div(6.4), positionWorld.z.add(5.2).div(7.8));
-    const floorMark = texture(floorDrawing, floorUV).x;
+    const floorSample = texture(floorDrawing, floorUV);
+    const floorMark = select(is(PAT.RUG), floorSample.x, floorSample.y);
     const onFloor = is(PAT.FLOOR).or(is(PAT.RUG)).and(normalWorld.y.greaterThan(0.8))
       .and(positionWorld.y.abs().lessThan(0.045));
     col = mix(color(INK), col, select(onFloor, floorMark, mark));
@@ -288,9 +289,9 @@ export function createInkPipeline(renderer, scene, camera) {
     };
     const detail = max(max(difference(vec2(-1,0)),difference(vec2(1,0))),
       max(difference(vec2(0,-1)),difference(vec2(0,1))));
-    const edge = max(eDepth, detail.mul(0.79));
+    const edge = max(eDepth, detail);
     const base = colorTex.sample(uvc).xyz;
-    const grained = mix(base,color(INK),edge.mul(0.92));
+    const grained = mix(base,color(INK),edge);
 
     // the glow: a soft lamplit halo spreading out round the outline of what is picked out, a fine gilt
     // line along the outline itself, and the thing a shade lighter, as if a lamp were held up to it
