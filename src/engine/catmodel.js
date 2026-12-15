@@ -45,11 +45,6 @@ export function createCatModel(gltf, material, { inked, FUR, PAT }) {
     spineRoot: bone('SpineRoot'), pawL: bone('Paw.L'), pawR: bone('Paw.R'), footL: bone('Foot.L'), footR: bone('Foot.R'),
   };
   const TAIL_THIN = 0.62;
-  const SHIFTED = ['spineRoot', 'pawL', 'pawR', 'footL', 'footR'];
-  const restPos = {};
-  for (const k of SHIFTED) if (B[k]) restPos[k] = B[k].position.clone();
-  const tailScale = B.tail0.scale.clone();
-
   // ---- size and face her: forward from the tail root to the head, scaled to a grown cat, feet down
   const mixer = new THREE.AnimationMixer(root);
   const clips = Object.fromEntries(gltf.animations.map((c) => [c.name, c]));
@@ -86,6 +81,11 @@ export function createCatModel(gltf, material, { inked, FUR, PAT }) {
     a.reset(); a.timeScale = scale; a.enabled = true; a.setEffectiveWeight(1); a.play();
     cur.crossFadeTo(a, d, false); cur = a;
   };
+  // Keep the last sampled clip pose. The mixer may skip writing an unchanged
+  // track, especially the planted paws throughout SittingIdle.
+  const pose = [...new Set(Object.values(B).filter(Boolean))].map(bone => ({
+    bone, position: bone.position.clone(), rotation: bone.quaternion.clone(), scale: bone.scale.clone(),
+  }));
   const SITS = new Set(['sit', 'loaf', 'sleep', 'groom']);
   const AIR = new Set(['launch', 'reach', 'dive', 'land']);
 
@@ -131,10 +131,17 @@ export function createCatModel(gltf, material, { inked, FUR, PAT }) {
     else if (mode === 'sit') fadeTo(act.SittingIdle, 0.3);
     else if (w === 'walk' || w === 'trot' || cat.speed > 0.06) fadeTo(act.WalkClean, 0.2, THREE.MathUtils.clamp(cat.speed / WALK_SPEED, 0.5, 2.6));
     else fadeTo(act.Idle, 0.3);
-    // the clips don't move these bones, so put them back where they rest before shifting them again
-    for (const k of SHIFTED) if (B[k]) B[k].position.copy(restPos[k]);
-    B.tail0.scale.copy(tailScale);
+    for (const p of pose) {
+      p.bone.position.copy(p.position);
+      p.bone.quaternion.copy(p.rotation);
+      p.bone.scale.copy(p.scale);
+    }
     mixer.update(dt);
+    for (const p of pose) {
+      p.position.copy(p.bone.position);
+      p.rotation.copy(p.bone.quaternion);
+      p.scale.copy(p.bone.scale);
+    }
 
     // the overlays: the arch, a leap's tipping up and reaching, a stretch, the tail, the head
     // a jump, as a cat jumps: crouched on her haunches, she rears with the forepaws reaching up first,
@@ -173,7 +180,7 @@ export function createCatModel(gltf, material, { inked, FUR, PAT }) {
     // the stretch: forelegs laid out flat in front, chest low, rump up
     if (o.stretch > 0.001) { shift(B.pawL, 0, 0, 0.12 * o.stretch); shift(B.pawR, 0, 0, 0.11 * o.stretch); }
     // on the ground no paw goes below the surface she stands on (a nose-down stretch would sink them)
-    if (!AIR.has(w) || w === 'land') {
+    if (!wantSit && cur !== act.StandUp && (!AIR.has(w) || w === 'land')) {
       holder.getWorldPosition(hp);
       for (const k of ['pawL', 'pawR', 'footL', 'footR']) {
         const bn = B[k]; if (!bn) continue;

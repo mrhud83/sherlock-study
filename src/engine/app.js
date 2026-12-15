@@ -163,6 +163,10 @@ export async function start(room) {
     pickables.push(o);
   });
 
+  room.addArchitecture?.(gltf.scene, scene, createInkMaterial({
+    lightmap: null, lightScale: 0.82, patterns, decals, atlas, letter: null,
+  }));
+
   // ---------------------------------------------------------------- the cat (src/engine/cat.js)
   const cat = room.cat ? createCat({
     root: scene, room: room.cat, obstacles: room.obstacles, model: catModel,
@@ -223,7 +227,7 @@ export async function start(room) {
       arrive();
     } else {
       walk = planWalk(from, { pos: s.position, yaw: s.yaw, pitch: s.pitch, at: s.atV, sit: !!s.sit, stand: s.stand },
-        { obstacles: obstacles ? [...room.obstacles, ...obstacles] : room.obstacles, eye: room.eye });
+        { obstacles: obstacles ? [...room.obstacles, ...obstacles] : room.obstacles, eye: room.eye, groundHeight: room.groundHeight, stairRoute: room.stairRoute });
       walk.fromFov = fromFov;
       view.yaw = from.yaw; view.pitch = from.pitch;
     }
@@ -235,7 +239,7 @@ export async function start(room) {
     lampsFor(s.slug);
     if (room.performance && current === bySlug[room.performance.station] && (pendingPerformance || s.autoplay)) perf?.start();
     pendingPerformance = false;
-    if (s.through) { const at = current; setTimeout(() => { if (current === at && !walk) fadeTo(s.through); }, s.throughAfter ?? 900); }
+    if (s.through) { const at = current; setTimeout(() => { if (current === at && !walk) goTo(bySlug[s.through]); }, s.throughAfter ?? 900); }
     if (room.wordGame && current === bySlug[room.wordGame.station]) startWords();
   }
 
@@ -478,7 +482,7 @@ export async function start(room) {
   canvas.addEventListener('pointerleave', () => { tip.classList.remove('on'); canvas.style.cursor = ''; });
 
   // ---------------------------------------------------------------- walking freely
-  const roam = createRoam({ floor: room.floor ?? [room.bounds], obstacles: room.obstacles, eye: room.eye });
+  const roam = createRoam({ groundHeight: room.groundHeight, floor: room.floor ?? [room.bounds], obstacles: room.obstacles, eye: room.eye });
   const controls = createControls({
     anchors: anchors.map((slug) => ({ slug, label: STATIONS[bySlug[slug]].short ?? STATIONS[bySlug[slug]].label })),
     onAnchor: (slug) => goToSlug(slug),
@@ -564,15 +568,6 @@ export async function start(room) {
   const doorCfg = room.door ?? (ent ? { name: ent.door, open: ent.open } : null);
   const door = doorCfg ? pivoted(gltf.scene.getObjectByName(doorCfg.name)) : null;
   const doorAt = doorCfg?.at ? b(...doorCfg.at) : null;
-  // a fade to black and back, for going through to somewhere the eye cannot walk (out of the house)
-  const veil = document.createElement('div');
-  veil.style.cssText = 'position:fixed;inset:0;background:#0d0b08;opacity:0;pointer-events:none;transition:opacity 0.7s ease;z-index:50';
-  document.body.appendChild(veil);
-  function fadeTo(slug) {
-    const i = bySlug[slug]; if (i === undefined) return;
-    veil.style.opacity = '1';
-    setTimeout(() => { goTo(i, { instant: true }); setTimeout(() => { veil.style.opacity = '0'; }, 150); }, 750);
-  }
   const doorBase = door ? door.quaternion.clone() : null;
   const doorQ = new THREE.Quaternion(), UP = new THREE.Vector3(0, 1, 0);
   let doorAngle = 0, doorWant = 0, entering = false;

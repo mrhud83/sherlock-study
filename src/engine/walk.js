@@ -97,10 +97,11 @@ const MAX_TURN = 1.3;                             // rad/s, the fastest the head
  * to: {pos, yaw, pitch, at (Vector3 looked at), sit?: bool, stand?: [x, y] (where one stands to sit)}
  * opts: {obstacles, eye (standing eye height)}
  */
-export function planWalk(from, to, { obstacles = [], eye = 1.62 } = {}) {
+export function planWalk(from, to, { obstacles = [], eye = 1.62, groundHeight = () => 0, stairRoute } = {}) {
   const a = [from.pos.x, -from.pos.z];
   const c = to.sit && to.stand ? to.stand : [to.pos.x, -to.pos.z];
-  const pts = route(a, c, obstacles).map((p) => new THREE.Vector2(p[0], p[1]))
+  const points = stairRoute ? stairRoute(a, c, obstacles, route) : route(a, c, obstacles);
+  const pts = points.map((p) => new THREE.Vector2(p[0], p[1]))
     .filter((p, i, arr) => i === 0 || p.distanceTo(arr[i - 1]) > 0.05);
   const walking = pts.length > 1 && pts[0].distanceTo(pts[pts.length - 1]) > 0.25;
   const curve = walking ? filleted(pts) : null;
@@ -140,7 +141,7 @@ export function planWalk(from, to, { obstacles = [], eye = 1.62 } = {}) {
   const tSit0 = tTurn0 + tTurn * 0.62;
   const T = to.sit ? tSit0 + tSit : Math.max(tWalk, tTurn);
   return {
-    from, to, curve, length, ts, tWalk, tTurn, tSit, tTurn0, tSit0, T, eye, start: performance.now(),
+    from, to, curve, length, ts, tWalk, tTurn, tSit, tTurn0, tSit0, T, eye, groundHeight, start: performance.now(),
     // the followed state: yaw and pitch with their rates (carried over from any walk interrupted)
     yaw: from.yaw, yawV: from.yawRate ?? 0, pitch: from.pitch, pitchV: from.pitchRate ?? 0,
     des: from.yaw, endYaw: undefined, lastT: 0,
@@ -181,8 +182,10 @@ export function stepWalk(w, view, now) {
   const L = w.length;
   const progress = w.curve ? s / L : smooth(0, Math.max(0.6, w.T), t);
   // eye height: standing up (if one was sitting) as one sets off; at a standing place, settle to its height
-  let y = THREE.MathUtils.lerp(from.pos.y, standY, smooth(0, 0.9, t));
-  if (!to.sit) y = THREE.MathUtils.lerp(y, to.pos.y, smooth(0.0, 1.0, progress));
+  let y = THREE.MathUtils.lerp(from.pos.y - w.groundHeight(from.pos.x, -from.pos.z), standY, smooth(0, 0.9, t));
+  if (!to.sit) y = THREE.MathUtils.lerp(y, to.pos.y - w.groundHeight(to.pos.x, -to.pos.z), smooth(0.0, 1.0, progress));
+
+  y += w.groundHeight(px, py);
 
   // ---- where one looks: the desired yaw, kept continuous (unwrapped against the last frame's)
   const toward = (ax, ay) => yawOf(ax - px, ay - py);
@@ -205,7 +208,9 @@ export function stepWalk(w, view, now) {
     if (w.leadT === undefined) w.leadT = 0.7 + Math.abs(rel0) / 2.2;
     const lead = smooth(0, w.leadT, t);
     des = from.yaw + rel0 * lead;
-    desPitch = THREE.MathUtils.lerp(from.pitch, -0.06, lead);
+    const aheadFloor = w.groundHeight(px + d.x * 0.6, py + d.y * 0.6);
+    const slopePitch = Math.atan2(aheadFloor - w.groundHeight(px, py), 0.6);
+    desPitch = THREE.MathUtils.lerp(from.pitch, -0.06 + 0.55 * slopePitch, lead);
     if (!to.sit) desPitch = THREE.MathUtils.lerp(desPitch, to.pitch, Math.max(ahead * 0.5, end));
   } else {
     des = to.yaw; desPitch = to.pitch;
@@ -263,7 +268,7 @@ export function stepWalk(w, view, now) {
  * floor and kept out of the furniture and the walls.
  * floor: [[x0, y0, x1, y1], ...] the walkable floor (Blender plan); obstacles as for route().
  */
-export function createRoam({ floor, obstacles, eye = 1.62 }) {
+export function createRoam({ floor, obstacles, eye = 1.62, groundHeight = () => 0 }) {
   const st = { fwd: 0, side: 0, turn: 0, eyeV: 0, pitchV: 0 };
   const onFloor = (x, y) => floor.some((r) => inside([x, y], r));
   const free = (x, y) => onFloor(x, y) && !obstacles.some((o) => inside([x, y], o.rect, 0.1));
@@ -288,7 +293,7 @@ export function createRoam({ floor, obstacles, eye = 1.62 }) {
       else if (free(x, y + dy)) view.pos.z -= dy;
       else { st.fwd *= 0.5; st.side *= 0.5; }
       // stand (one may have been sitting) and, when asked, level the gaze
-      [view.pos.y, st.eyeV] = spring(view.pos.y, st.eyeV, eye, 3.2, dt);
+      [view.pos.y, st.eyeV] = spring(view.pos.y, st.eyeV, eye + groundHeight(view.pos.x, -view.pos.z), 8, dt);
       if (level > 0) [view.pitch, st.pitchV] = spring(view.pitch, st.pitchV, -0.03, 2.4 * level, dt);
       else st.pitchV = 0;
     },

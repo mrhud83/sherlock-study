@@ -9,6 +9,9 @@
 import * as THREE from 'three/webgpu';
 import { b } from '../engine/coords.js';
 
+import { outsideFloor, groundHeight, stairRoute } from './baker-stairs.js';
+import { addBakerStairs } from './baker-stair-mesh.js';
+
 // Where one can stand (or sit), what one looks at, and the few words shown at the top.
 // sit: true places are seats: one walks to `stand` at standing height, turns round, and sits.
 const STATIONS = [
@@ -35,7 +38,7 @@ const STATIONS = [
   // the door: one walks up to it, it swings open onto the landing, and one goes down and out into the street
   { slug: 'door', label: 'The Door', pos: [1.5, -1.75, 1.62], at: [1.5, -4.2, 1.2], fov: 62, through: 'street', throughAfter: 1300,
     caption: 'Seventeen steps down to Baker Street. Most visitors never count them.' },
-  { slug: 'street', label: 'Baker Street', pos: [7.6, -0.6, -2.78], at: [20.4, 1.4, -2.2], fov: 60,
+  { slug: 'street', label: 'Baker Street', pos: [8.4, -0.6, -2.63], at: [20.4, 1.4, -2.2], fov: 60,
     caption: 'Baker Street, and the fog coming down. Someone is waiting under the lamp.' },
   { slug: 'clock', label: 'The Clock', pos: [2.65, -1.05, 1.75], at: [2.65, -2.6, 1.65], fov: 50,
     caption: 'Stopped at a quarter past four. Nobody may wind it.' },
@@ -157,7 +160,8 @@ export default {
   figures: FIGURES,
   // dark windows across the street where, now and then, someone lights a lamp, and later puts it out
   streetLights: { prefix: 'StreetLit_', every: 20, stay: 20, jitter: 6 },
-  floor: FLOOR,
+  floor: [...FLOOR, ...outsideFloor],
+  groundHeight, stairRoute, addArchitecture: addBakerStairs,
   movables: ['Violin', 'BoxLamp', 'StudyDoor'],
   // a candle on a tall stick by the box, lit when one comes to look at the clues (its light drawn live)
   lamps: [{ station: 'box', flame: 'BoxLamp_Flame', power: 0.42 }],
@@ -208,7 +212,8 @@ export default {
   },
   // night: deep shadow indoors with lit pools kept bright; outside darker still, a little mist, and
   // the moon low in the south-west (its direction from the room, three.js axes)
-  ink: { exposure: 1.25, gamma: 1.05, outdoorExposure: 1.2, outdoorGamma: 1.7, fogNear: 10, fogFar: 120, fogMax: 0.22, fogMin: 0.0,
+  ink: { strokePx: 5.1, wash: 0.27, washBase: 0.08, washGrain: 0.22, hatchFrom: 0.22,
+    exposure: 1.25, gamma: 1.05, outdoorExposure: 1.2, outdoorGamma: 1.7, fogNear: 10, fogFar: 120, fogMax: 0.22, fogMin: 0.0,
     firePos: [3.2, 0.4, -4.83], fireFlicker: 0.16,
     // what the books are lit by (three.js axes, strength): the piano lamp, the candle on the mantel by
     // the skull (it lights the left-hand case, as the lamp does the right), the cabinet lamp, and the
