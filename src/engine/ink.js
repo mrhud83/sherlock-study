@@ -250,7 +250,7 @@ export function createInkPipeline(renderer, scene, camera) {
   const inkAttr = attribute('color', 'vec4');
   const idPat = select(floor(inkAttr.y.mul(32).add(0.5)).equal(PAT.ATLAS), float(0), inkAttr.y);
   // ids.w is the glow mask: what lies inside the glow boxes
-  scenePass.setMRT(mrt({ output, normal: vec4(packNormalToRGB(normalView), mx_noise_float(positionWorld.mul(2.7)).mul(0.5).add(0.5)), ids: vec4(inkAttr.x, idPat, fogAmount(), glowMask()) }));
+  scenePass.setMRT(mrt({ output, normal: vec4(packNormalToRGB(normalView), 1), ids: vec4(inkAttr.x, idPat, fogAmount(), glowMask()) }));
   const colorTex = scenePass.getTextureNode('output');
   const normalTex = scenePass.getTextureNode('normal');
   const idsTex = scenePass.getTextureNode('ids');
@@ -261,12 +261,11 @@ export function createInkPipeline(renderer, scene, camera) {
   pipeline.outputNode = Fn(() => {
     // A fraction of a pixel of registration drift gives the long strokes a
     // human edge. Keep the offset still while the player studies the page.
-    const sheet = screenUV.mul(screenSize).div(lineWidth.max(1)).div(45);
+    const sheet = screenUV.mul(screenSize).div(lineWidth.max(1)).div(64);
     const drift = vec2(mx_noise_float(vec3(sheet,0)),mx_noise_float(vec3(sheet,4.8)));
-    const uvc = screenUV.add(drift.clamp(-1, 1).mul(lineWidth).mul(0.95).div(screenSize));
-    // Weight follows the subject as the camera turns; the stroke keeps its footing.
-    const pressure = smoothstep(0.23, 0.76, normalTex.sample(uvc).w);
-    const px = vec2(1).div(screenSize).mul(lineWidth).mul(pressure.mul(1.75).add(0.68));
+    const uvc = screenUV.add(drift.clamp(-1, 1).mul(lineWidth).mul(0.32).div(screenSize));
+    // A steady nib keeps narrow gaps open between adjacent strokes.
+    const px = vec2(1).div(screenSize).mul(lineWidth.mul(1.18).max(0.9));
     const at = (o) => uvc.add(o.mul(px));
     const invZ = (u) => float(-1).div(perspectiveDepthToViewZ(depthTex.sample(u).x, cameraNear, cameraFar));
 
@@ -289,10 +288,9 @@ export function createInkPipeline(renderer, scene, camera) {
     };
     const detail = max(max(difference(vec2(-1,0)),difference(vec2(1,0))),
       max(difference(vec2(0,-1)),difference(vec2(0,1))));
-    const lift = smoothstep(0.12, 0.48, pressure);
-    const edge = max(eDepth,detail.mul(lift.mul(0.42).add(0.52)));
+    const edge = max(eDepth, detail.mul(0.79));
     const base = colorTex.sample(uvc).xyz;
-    const grained = mix(base,color(INK),edge.mul(pressure.mul(0.22).add(0.78)));
+    const grained = mix(base,color(INK),edge.mul(0.92));
 
     // the glow: a soft lamplit halo spreading out round the outline of what is picked out, a fine gilt
     // line along the outline itself, and the thing a shade lighter, as if a lamp were held up to it
