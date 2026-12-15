@@ -196,7 +196,7 @@ export default {
   cat: {
     // the model: "Somali Cat Animated ver 1.2" by DreamNoms, CC BY 4.0 (art/source/somali_cat)
     model: 'cat/somali_cat.glb',
-    start: 'mantel', startPose: 'arch', startFace: 180, startHold: 9,
+    start: 'mantel', startPose: 'sit', startFace: -135, startHold: 9,
     perches: [
       { name: 'mantel', at: [3.12, 4.63, 1.5], face: -90, from: [3.1, 4.05], disturbedBy: ['mantel'], poses: ['sit', 'loaf', 'groom'], weight: 1.2 },
       { name: 'chair', at: [1.04, 3.5, 0.6], face: -35, from: [1.62, 3.05], disturbedBy: ['chair'], poses: ['sit', 'loaf', 'sleep', 'groom'], weight: 1.4, linger: 1.6 },

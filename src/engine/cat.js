@@ -331,35 +331,27 @@ export function createCat({ root, material, room, obstacles = [], model = null }
       start() {
         this.x0 = cat.x; this.y0 = cat.y; this.z0 = cat.z;
         const d = Math.hypot(to[0] - this.x0, to[1] - this.y0);
-        this.T = 0.36 + 0.12 * d + 0.08 * Math.abs(to[2] - this.z0) + (to[2] > this.z0 + 0.05 ? 0.14 : 0);
-        this.apex = Math.max(this.z0, to[2]) + 0.16 + 0.05 * d;
-        this.h0 = cat.heading; this.h1 = Math.atan2(to[1] - this.y0, to[0] - this.x0);
-        if (d < 0.05) this.h1 = cat.heading;
-        this.up = to[2] > this.z0 + 0.05;
-        this.down = to[2] < this.z0 - 0.05;
-        cat.want = this.down ? 'dive' : 'launch'; cat.poseRate = 0.05; cat.resting = false;
+        const dz = to[2] - this.z0;
+        const gravity = 9.81;
+        const clearance = 0.08 + Math.min(0.14, d * 0.12);
+        this.vz = Math.sqrt(2 * gravity * (Math.max(0, dz) + clearance));
+        this.T = this.vz / gravity + Math.sqrt(2 * (Math.max(0, -dz) + clearance) / gravity);
+        this.gravity = gravity;
+        cat.want = 'launch'; cat.poseRate = 0.05; cat.resting = false;
       },
       step(dt) {
-        this.t += dt;
-        const k0 = Math.min(1, this.t / this.T);
-        // going up, she first rears: the forepaws come up off the floor while the hind feet stay down,
-        // and only then does she push off (the first sixth of the jump, standing where she is)
-        const rear = this.up ? 0.17 : 0;
-        const k = Math.max(0, (k0 - rear) / (1 - rear));
-        // so she never cuts through the edge she is jumping onto or off: going up she rises first and
-        // comes over the edge late; going down she clears the edge before she drops
-        const h = this.up ? k ** 1.5 : this.down ? 1 - (1 - k) ** 1.8 : k;
-        cat.x = lerp(this.x0, to[0], h); cat.y = lerp(this.y0, to[1], h);
-        // the phases of the leap
-        const ph = this.down ? (k < 0.78 ? 'dive' : 'land') : (k0 < rear || k < 0.25 ? 'launch' : k < 0.76 ? 'reach' : 'land');
-        if (ph !== cat.want) { cat.want = ph; cat.poseRate = ph === 'land' ? 0.04 : 0.06; }
-        // a parabola through the start, the apex and the end
-        const za = this.z0, zb = to[2], zc = this.apex;
-        const ka = Math.sqrt(Math.max(1e-4, zc - za)), kb = Math.sqrt(Math.max(1e-4, zc - zb));
-        const tp = ka / (ka + kb);
-        cat.z = k < tp ? zc - (zc - za) * ((k - tp) / tp) ** 2 : zc - (zc - zb) * ((k - tp) / (1 - tp)) ** 2;
-        cat.heading = this.h0 + wrap(this.h1 - this.h0) * Math.min(1, k * 3);
-        if (k0 >= 1) { cat.z = zb; return true; }
+        this.t = Math.min(this.T, this.t + dt);
+        const k = this.t / this.T;
+        cat.x = lerp(this.x0, to[0], k);
+        cat.y = lerp(this.y0, to[1], k);
+        cat.z = this.z0 + this.vz * this.t - 0.5 * this.gravity * this.t ** 2;
+        const vz = this.vz - this.gravity * this.t;
+        cat.flightPitch = clamp(Math.atan2(vz, 2) * 0.4, -0.42, 0.52);
+        cat.want = vz > this.vz * 0.55 ? 'launch' : vz > -0.5 ? 'reach' : 'dive';
+        if (this.t >= this.T) {
+          cat.z = to[2]; cat.want = 'land'; cat.flightPitch = null;
+          return true;
+        }
         return false;
       },
     }),
@@ -403,7 +395,7 @@ export function createCat({ root, material, room, obstacles = [], model = null }
     q.push(act.walk(path, speed));
     if (p.from) {
       q.push(act.face(Math.atan2(p.at[1] - goal[1], p.at[0] - goal[0]), 5));
-      q.push(act.pose('sitjump', hurry ? 0.45 : 0.9, 0.14, { wiggle: hurry ? 0 : 1 }), act.call(() => { cat.wiggle = 0; }));
+      q.push(act.pose('sitjump', hurry ? 0.22 : 0.34, 0.14, { wiggle: hurry ? 0 : 1 }), act.call(() => { cat.wiggle = 0; }));
       q.push(act.jump(p.at), act.pose('crouch', 0.2, 0.07));
     }
     q.push(...settleAt(p));

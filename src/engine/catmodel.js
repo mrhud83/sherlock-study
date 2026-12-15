@@ -8,7 +8,7 @@
 import * as THREE from 'three/webgpu';
 import { clone } from 'three/examples/jsm/utils/SkeletonUtils.js';
 
-const LENGTH = 0.34;         // nose-of-skull to the root of the tail, metres: a grown cat
+const LENGTH = 0.30;         // nose-of-skull to the root of the tail, metres: a grown cat
 const WALK_SPEED = 0.34;     // the speed (m/s) the walk clip is made for, so the feet do not slide
 
 /** Builds the model for one cat. inked(geometry, albedo, pat) gives a geometry its ink colour. */
@@ -146,14 +146,14 @@ export function createCatModel(gltf, material, { inked, FUR, PAT }) {
     // the overlays: the arch, a leap's tipping up and reaching, a stretch, the tail, the head
     // a jump, as a cat jumps: crouched on her haunches, she rears with the forepaws reaching up first,
     // springs off the hind legs stretched long toward the edge, and lands on her forefeet
-    const leap = w === 'launch' ? 1 : w === 'reach' ? 0.8 : 0;
-    ease('arch', w === 'arch' ? 1 : 0, dt, 0.18);
-    ease('crouch', w === 'sitjump' ? 1 : w === 'land' ? 0.4 : w === 'crouch' ? 0.7 : 0, dt, 0.1);
-    ease('pitch', w === 'launch' ? 0.85 : w === 'reach' ? 0.45 : w === 'land' ? -0.12 : w === 'dive' ? -0.32 : w === 'stretch' ? -0.28 : w === 'sitjump' ? 0.12 : 0, dt, 0.08);
+    const leap = w === 'launch' ? 0.65 : w === 'reach' ? 0.45 : w === 'dive' ? 0.8 : 0;
+    ease('arch', w === 'arch' ? 0.48 : 0, dt, 0.18);
+    ease('crouch', w === 'sitjump' ? 1 : w === 'land' ? 0.85 : w === 'crouch' ? 0.85 : 0, dt, 0.1);
+    ease('pitch', cat.flightPitch ?? (w === 'land' ? -0.12 : w === 'stretch' ? -0.28 : 0), dt, 0.08);
     ease('arms', leap, dt, 0.07);
     ease('legs', w === 'reach' ? 1 : w === 'dive' ? 0.25 : 0, dt, 0.14);
     ease('stretch', w === 'stretch' ? 1 : w === 'dive' ? 0.35 : 0, dt, 0.15);
-    ease('tailUp', w === 'arch' ? 0.6 : (w === 'walk' || w === 'trot') ? 0.3 : leap ? -0.2 : 0, dt, 0.25);
+    ease('tailUp', w === 'arch' ? 0.22 : (w === 'walk' || w === 'trot') ? 0.3 : leap ? -0.95 : 0, dt, 0.13);
 
     pivot.rotation.x = -o.pitch;                                    // (nose up about +X is negative)
     holder.updateMatrixWorld(true);
@@ -173,7 +173,10 @@ export function createCatModel(gltf, material, { inked, FUR, PAT }) {
     // crouched to spring: haunches down on folded hind legs, head up at where she is going
     // (a little lower, and the hind feet drawn forward under the hips so the legs fold under her,
     // not out behind)
-    if (o.crouch > 0.001) { shift(B.spineRoot, 0, -0.022 * o.crouch, 0); shift(B.footL, 0, 0, 0.035 * o.crouch); shift(B.footR, 0, 0, 0.035 * o.crouch); noseUp(B.neck, 0.3 * o.crouch); }
+    if (o.crouch > 0.001) { shift(B.spineRoot, 0, -0.048 * o.crouch, 0); shift(B.footL, 0, 0, 0.035 * o.crouch); shift(B.footR, 0, 0, 0.035 * o.crouch); noseUp(B.neck, 0.3 * o.crouch); }
+    // Rotate the weighted upper limbs as well as the independently rigged paws.
+    noseUp(B.armL, o.arms * 0.46); noseUp(B.armR, o.arms * 0.42);
+    noseUp(B.thighL, -o.legs * 0.38); noseUp(B.thighR, -o.legs * 0.34);
     // forepaws reaching out along her body, ahead of her face; hind legs stretched out behind
     if (o.arms > 0.001) { shift(B.pawL, 0, -0.02 * o.arms, 0.12 * o.arms); shift(B.pawR, 0, -0.03 * o.arms, 0.1 * o.arms); noseUp(B.neck, -0.2 * o.arms); }
     if (o.legs > 0.001) { shift(B.footL, 0, 0.03 * o.legs, -0.11 * o.legs); shift(B.footR, 0, 0.035 * o.legs, -0.1 * o.legs); }
@@ -192,7 +195,7 @@ export function createCatModel(gltf, material, { inked, FUR, PAT }) {
     // the tail: up from its root, the tip turned back (a backward-pointing bone: up is "nose down")
     noseUp(B.tail0, -o.tailUp - (cat.tailTwitch ?? 0) * 0.12); noseUp(B.tail1, o.tailUp * 0.25); noseUp(B.tail2, o.tailUp * 0.3);
     // where she looks
-    bend(B.head, UP, cat.look.yaw * 0.8);
+    bend(B.head, UP, cat.look.yaw * 0.48);
     noseUp(B.head, -cat.look.pitch * 0.8);
     // ears laid back when she is cross
     const eb = cat.ears?.back ?? 0;
