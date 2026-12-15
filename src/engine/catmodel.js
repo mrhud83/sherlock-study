@@ -17,15 +17,14 @@ export function createCatModel(gltf, material, { inked, FUR, PAT }) {
   const holder = new THREE.Group();          // feet on y = 0, facing +Z, the cat's own size
   const pivot = new THREE.Group();           // turned about the hips for a leap or a stretch
   holder.add(pivot); pivot.add(root);
-  const meshes = [];
+  const meshes = [], pupilGuides = [];
   root.traverse((o) => {
     if (!o.isMesh) return;
     if (!o.isSkinnedMesh) { o.visible = false; return; }            // a stray helper cube
     const n = o.material.name;
     if (n === 'Glass') { o.visible = false; return; }               // the eyes' clear cover
-    const [albedo, pat] = n === 'material' ? [1.0, PAT.GLOW]        // the eye: pale, as the plate's are
-      : n === 'Pupils.001' ? [0.02, PAT.SOOT]
-      : n === 'Whiskers' ? [0.92, PAT.PLAIN]
+    if (n === 'Pupils.001') { pupilGuides.push(o); o.visible = false; return; }
+    const [albedo, pat] = n === 'Whiskers' ? [0.92, PAT.PLAIN]
       : [FUR, PAT.PLAIN];
     o.geometry = inked(o.geometry.clone(), albedo, pat);
     o.material = material;
@@ -68,6 +67,26 @@ export function createCatModel(gltf, material, { inked, FUR, PAT }) {
   // how high the paw and foot bones sit above the floor as she stands (their pads are below them)
   holder.updateMatrixWorld(true);
   const PAD = Math.min(...['pawL', 'pawR', 'footL', 'footR'].map(k => B[k].getWorldPosition(new THREE.Vector3()).y));
+  // Locate each pupil from the skinned idle pose. Keep the socket black and
+  // draw one almond and one tapered slit on the face, both following the skull.
+  const almond = new THREE.Shape();
+  almond.moveTo(-.012,0); almond.quadraticCurveTo(.001,.013,.012,.002);
+  almond.quadraticCurveTo(.001,-.009,-.012,0);
+  const slit = new THREE.Shape();
+  slit.moveTo(0,.006); slit.quadraticCurveTo(.004,.001,.0005,-.004);
+  slit.quadraticCurveTo(-.003,0,0,.006);
+  const eyes = pupilGuides.map((guide,i) => {
+    const point = new THREE.Box3().expandByObject(guide,true).getCenter(new THREE.Vector3());
+    const lid = new THREE.Group();
+    holder.add(lid); lid.position.copy(holder.worldToLocal(point)); lid.position.z += .006;
+    lid.rotation.y = i === 0 ? .32 : -.32;
+    for (const [shape,tone,depth] of [[almond,.93,0],[slit,.02,.0005]]) {
+      const eye = new THREE.Mesh(inked(new THREE.ShapeGeometry(shape),tone,PAT.PLAIN),material);
+      eye.position.z=depth; lid.add(eye); meshes.push(eye);
+    }
+    B.head.attach(lid);
+    return {lid, height:lid.scale.y};
+  });
   mixer.stopAllAction();
 
   // ---- the clips
@@ -197,6 +216,7 @@ export function createCatModel(gltf, material, { inked, FUR, PAT }) {
     // where she looks
     bend(B.head, UP, cat.look.yaw * 0.48);
     noseUp(B.head, -cat.look.pitch * 0.8);
+    for (const {lid,height} of eyes) lid.scale.y = height * Math.max(.025,cat.eyeOpen ?? 1);
     // ears laid back when she is cross
     const eb = cat.ears?.back ?? 0;
     void eb;
