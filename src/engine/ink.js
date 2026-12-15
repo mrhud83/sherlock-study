@@ -1,16 +1,5 @@
-// Pen-and-ink rendering for the study.
-//
-//  * createInkMaterial(): unlit node material. Baked light x surface tone picks a hatching
-//    density. Hatching is built from hand-drawn pen strokes: short, broken dashes that wander,
-//    bend and taper, laid in world space on the surface's dominant plane but always spaced a
-//    few *pixels* apart (two power-of-two spacings cross-faded), so it neither shimmers nor
-//    turns to moire at a distance. Light tones get sparse, gappy strokes; darker tones add
-//    crossing layers; the darkest are densely crossed but never solid. Patterns and decals are inked on top. The fire is
-//    the only colour: flat cel-shaded bands that hop between stop-motion poses.
-//  * createInkPipeline(): post pass that draws outlines wherever depth, surface orientation
-//    or material changes, then lays paper grain over everything.
-//
 // Per-face data comes from the GLB colour attribute: (albedo, pattern / 32, emit, 1).
+import { floorDrawing } from './floor-drawing.js';
 import * as THREE from 'three/webgpu';
 import {
   Fn, attribute, uv, texture, vec2, vec3, vec4, float, color, uniform, positionWorld, normalWorld,
@@ -27,8 +16,8 @@ export const PAT = {
   ATLAS: 15, BRICK: 16, LETTER: 17, SKY: 18, SOOT: 19, GLASS: 20,
 };
 const linear = (hex) => new THREE.Color(hex);           // sRGB hex -> linear working colour
-export const PAPER = linear('#f2ece0');
-export const INK = linear('#1d1915');
+export const PAPER = linear('#f8f2e5');
+export const INK = linear('#261f20');
 const FIRE_PAPER = linear('#fff7e2');   // the fire is drawn, like everything else: bright paper and fine lines
 const GLOW_HALO = PAPER;                // the outline glow is the paper's own cream, no new colour
 const GLOW_RIM = PAPER;
@@ -216,8 +205,7 @@ export function createInkMaterial({ lightmap, lightScale = 1, patterns, decals, 
 
   m.colorNode = Fn(() => {
     // ---- light and tone
-    const isBook = is(PAT.BOOK);
-    const bookVar = ink.z;                                    // each volume's own number, 0..1
+    
     // the fire's light on what is near it wavers with the flames' own stop-motion frames
     // (strongest on what faces the fire and is near it: the hearth, the breast, the walls either side)
     const toFire = inkParams.firePos.sub(positionWorld);
@@ -246,197 +234,30 @@ export function createInkMaterial({ lightmap, lightScale = 1, patterns, decals, 
     const fireAdd = inkParams.firePower.mul(fireFace.pow(1.5)).div(dot(toFire, toFire).mul(0.42).add(0.35))
       .mul(fireWave.mul(0.18).add(1)).mul(ink.w).mul(select(is(PAT.SOOT), 0.0, 1.0));
     const shade0 = clamp(light.add(lampAdd).add(fireAdd).mul(exposure), 0, 1).pow(mix(inkParams.gamma, inkParams.outdoorGamma, outdoor));
-    // in an engraving a thing's own colour counts for more than the light on it: white marble stays
-    // white in the shade of the mantel, so lift the tone curve for pale stuff (indoors)
-    // round the hearth the plate leaves the marble bare and the firebox bright with the fire: pale stone
-    // within a metre or so of the fire, and the sooty back of the grate, take the fire's light
-    const fireDist = length(positionWorld.sub(inkParams.firePos));
-    const hearthGlow = smoothstep(1.25, 0.7, fireDist).mul(smoothstep(0.86, 0.92, albedo)).mul(ink.w).mul(dimIn.oneMinus()).toVar();
-    const fireboxLit = smoothstep(0.75, 0.35, fireDist).mul(select(is(PAT.SOOT), 1.0, 0.0)).mul(ink.w).toVar();
-    // the lamps and the fire light the lower room; above, the tall walls fall away into shadow toward
-    // a dark ceiling, as in the plate (indoors only)
-    const gloom = smoothstep(2.4, 6.2, positionWorld.y).pow(0.8).mul(0.62).mul(ink.w);
-    const shade = mix(mix(shade0, shade0.sqrt(), smoothstep(0.72, 0.95, albedo).mul(inkParams.paleKeep).mul(ink.w)), float(1), hearthGlow.mul(0.6))
-      .mul(gloom.oneMinus());
-    // indoors, the light of lamps and fire at table height fades toward the high ceiling: the upper
-    // walls and ceiling sink into hatching (positionWorld.y is height in metres)
-    const falloff = mix(float(1), float(1).sub(smoothstep(2.2, 7.0, positionWorld.y).mul(0.45)), ink.w);
-    // books: each its own leather, and the light on them pressed a little harder, so the pools of
-    // lamp- and firelight and the shadow under each shelf read across the rows
-    // Books are shaded by the lights themselves: each lamp's light falls off with distance and turns
-    // away from spines that face away from it, so the rows brighten toward a lamp and sink into
-    // hatching away from it; each volume has its own leather and sits a little further back or forward.
-    const bookLit = (L) => {
-      const to = L.xyz.sub(positionWorld);
-      const lam = dot(normalWorld, normalize(to)).mul(0.85).add(0.15).max(0);
-      return L.w.mul(lam).div(dot(to, to).add(0.25));
-    };
-    const fireB = bookLit(inkParams.bookLight3).mul(fireWave.mul(inkParams.fireFlicker).mul(0.8).add(1.0));
-    const bookL = bookLit(inkParams.bookLight0).add(bookLit(inkParams.bookLight1)).add(bookLit(inkParams.bookLight2)).mul(dimIn.oneMinus()).add(fireB);
-    const bookShade = clamp(bookL.mul(exposure).add(shade.mul(0.2)), 0, 0.92).pow(1.25);
-    const bookTone = select(isBook, hash(bookVar.mul(911).add(7)).mul(0.7).add(0.6), float(1));
-    const value = albedo.mul(bookTone).min(1).mul(select(isBook, bookShade, shade)).mul(falloff).toVar();
-    // the sky dome: drawn by direction, not position — darkest overhead, paler toward the
-    // horizon, and a glow of pale paper round the moon
-    const isSky = is(PAT.SKY);
-    const sdir = normalize(positionWorld.sub(cameraPosition));
-    const elev = asin(clamp(sdir.y, -1, 1));
-    const azim = atan(sdir.x, sdir.z);
-    const glow = smoothstep(0.82, 0.997, dot(sdir, inkParams.moonDir.normalize()));
-    const skyTone = mix(inkParams.skyHorizon, inkParams.skyZenith, smoothstep(0.0, 0.7, elev)).add(glow.mul(inkParams.moonGlow));
-    value.assign(select(isSky, clamp(skyTone, 0, 1), value));
-    value.assign(select(is(PAT.SOOT), mix(float(0.02), float(0.26).mul(fireWave.mul(0.12).add(1)), fireboxLit), value));
-    // labelled art (spines, pictures, signs) keeps its own drawing legible: hatch it lightly
-    // Nothing goes solid black. As in Gorey's plates, the darkest things are the most densely crossed
-    // lines, with paper still showing between them; black stuff (ebony, soot) is only a little denser.
-    const deepest = mix(float(0.905), float(0.94), smoothstep(0.16, 0.04, albedo));
-    const dark = clamp(float(0.94).sub(value).div(0.86), 0, 1).min(deepest).mul(select(is(PAT.ATLAS), 0.45, 1.0)).toVar();
-
-    // ---- hatch plane: world coordinates on the dominant axis of the surface normal
-    const n = normalWorld.abs();
-    const p = positionWorld;
-    const isY = n.y.greaterThan(max(n.x, n.z));
-    const isX = n.x.greaterThan(n.z);
-    const q = select(isSky, vec2(azim, elev).mul(60.0), select(isY, p.xz, select(isX, p.zy, p.xy))).toVar();
-    // metres per pixel, and the stroke spacing that keeps pen lines ~strokePx apart
-    const fp = max(length(fwidth(q)).mul(0.7071), 1e-5).toVar();
-    const BASE = 0.003;
-    const ground = is(PAT.RUG).or(is(PAT.FLOOR));
-    const lvl = log2(fp.mul(inkParams.strokePx).div(BASE)).max(0);
-    const l0 = floor(lvl);
-    const fade = smoothstep(0.0, 1.0, fract(lvl));
-    const sp0 = exp2(l0).mul(BASE);
-    const sp1 = sp0.mul(2);
-
-    // primary strokes run along the floorboards on floors and horizontally elsewhere, with a
-    // slight per-material tilt so neighbouring surfaces don't line up like a machine drew them
-    const tilt = hash(albedo.mul(997).add(pid.mul(31)).add(64)).sub(0.5).mul(0.22);
-    // a book's spine is hatched along its length or across it, each a little askew of the next
-    const bookUp = isBook.and(isY.not()).and(bookVar.lessThan(0.55));
-    const bookTilt = hash(bookVar.mul(577).add(3)).sub(0.5).mul(0.3);
-    // walls, panelling and the sides of furniture are engraved upright, as in the plate; floors and
-    // table tops along their boards; books by their own rule
-    const roomAngle = select(bookUp, float(Math.PI / 2).add(bookTilt),
-      select(isY.and(isSky.not()), float(Math.PI / 2), select(isBook, float(0), float(Math.PI / 2))).add(select(isBook, bookTilt, tilt.mul(0.4))));
-    const a0 = select(ground, select(isY, float(Math.PI / 2), float(0)).add(tilt), roomAngle);
-    const d0 = vec2(cos(a0), sin(a0));
-    // as an engraver builds tone: along the form, then across at ~43 degrees, then nearly square to
-    // the first (diamonds, never the triangles three 60-degree families make)
-    const a1 = a0.add(0.75), a2 = a0.add(1.48);
-    const d1 = vec2(cos(a1), sin(a1)), d2 = vec2(cos(a2), sin(a2));
-    const half = vec2(d0.y.negate(), d0.x);
-
-    // the pen takes over from the wash only in the deeper shadow: hd is that part of the shade, 0..1,
-    // and with no wash at all (wash 0) it is the whole of it, as before
-    const hd = mix(dark, clamp(dark.sub(inkParams.hatchFrom).div(inkParams.hatchFrom.oneMinus()), 0, 1).mul(0.94), select(ground, 0.0, inkParams.wash)).toVar();
-    const pres1 = smoothstep(0.03, 0.32, hd), pres2 = smoothstep(0.3, 0.56, hd);
-    const pres3 = smoothstep(0.52, 0.76, hd), pres4 = smoothstep(0.72, 0.9, hd), pres5 = smoothstep(0.86, 0.94, hd);
-    // the engraver's fine line: sparse in the light, closer in the shade, always thin
-    const presE = inkParams.engrave.mul(dark.mul(0.6).add(0.4)).mul(select(is(PAT.ATLAS), 0.3, 1.0));
-    const hatchAt = (sp) => {
-      const LE = strokes(q.add(half.mul(sp.mul(0.25))), d0, sp.mul(0.5), fp, presE, float(0.16), 6).mul(0.55);
-      const L1 = strokes(q, d0, sp, fp, pres1, hd.mul(0.1).add(0.12), 1).mul(inkParams.hatchWeight);
-      // in the deepest shadow the pen presses harder: strokes thicken, so it is dark but never solid
-      const heavy = pres5.mul(0.9).add(1.0);
-      const L2 = strokes(q, d1, sp.mul(1.07), fp, pres2, heavy.mul(0.14), 2);
-      const L3 = strokes(q, d2, sp.mul(0.94), fp, pres3, heavy.mul(0.14), 3);
-      const L4 = strokes(q.add(half.mul(sp.mul(0.5))), d0, sp, fp, pres4, heavy.mul(0.16), 4);
-      // the deepest shadow: one more crossing, the other diagonal, still with paper between
-      const a3 = a0.sub(0.75);
-      const L5 = strokes(q, vec2(cos(a3), sin(a3)), sp.mul(1.03), fp, pres5, heavy.mul(0.15), 5);
-      const w = inkParams.hatchWeight;
-      return select(ground, float(1), LE.oneMinus()).mul(L1.oneMinus()).mul(L2.mul(w).oneMinus()).mul(L3.mul(w).oneMinus()).mul(L4.mul(w).oneMinus()).mul(L5.mul(w).oneMinus()).oneMinus();
-    };
-    const hatch = mix(hatchAt(sp0), hatchAt(sp1), fade).toVar();
-
-    // ---- patterns and decals (ink coverage 0..1)
-    const rugPat = texture(patterns, uv0.div(0.32)).z.oneMinus().mul(select(is(PAT.RUG), 0.85, 0.0));
-    const pat = texture(patterns, uv0.div(0.4)).x.oneMinus().mul(select(is(PAT.DAMASK), 1.0, 0.0))
-      .add(texture(patterns, uv0.div(0.14)).y.oneMinus().mul(select(is(PAT.FLEUR), 0.9, 0.0)))
-      .add(rugPat)
-      .add(texture(patterns, uv0).w.oneMinus().mul(select(is(PAT.NOTE), 1.0, 0.0)));
+    // Leave the lit planes as bare stock. Only the lowest values take a flat
+    // sweep of diluted ink. Black fur, iron and the grate take the full brush.
+    const shadow = smoothstep(0.12, 0.26, shade0).oneMinus();
+    const darkStock = mix(color(PAPER), color(0xada39a), shadow.mul(0.55));
+    const silhouette = smoothstep(0.045, 0.17, albedo).oneMinus();
+    let col = mix(darkStock, color(INK), silhouette);
+    const night = mix(color(0x575362), color(0xb5a6a4), smoothstep(-0.1, 0.85, normalize(positionWorld.sub(cameraPosition)).y).oneMinus());
+    col = select(is(PAT.SKY), night, col);
+    col = mix(col, color(0x403941), dimIn.mul(fireShare.oneMinus()).mul(0.93));
+    // Keep the artist's identifying marks on clues, the writing and portraits.
     const d = texture(decals, uv0);
-    const dec = d.x.oneMinus().mul(select(is(PAT.TREE), 1.0, 0.0))
-      .add(d.y.oneMinus().mul(select(is(PAT.BOTANICAL), 1.0, 0.0)))
-      .add(d.z.oneMinus().mul(select(is(PAT.BOX_FRONT), 1.0, 0.0)))
-      .add(d.w.oneMinus().mul(select(is(PAT.BOX_TOP), 1.0, 0.0)));
-    // floorboards: seams between 0.16 m boards, staggered butt joints, a few long grain strokes
-    const fpu = max(length(fwidth(uv0)).mul(0.7071), 1e-5);
-    const board = floor(uv0.x.div(0.16));
-    const seam = rule(uv0.x, 0.16, fpu, 0.9);
-    const joint = rule(uv0.y.add(hash(board.add(4096)).mul(2.4)), 2.4, fpu, 0.8);
-    const grainQ = vec2(uv0.y, uv0.x.add(sin(uv0.y.mul(1.7).add(board.mul(3.7))).mul(0.01)));
-    const grain = strokes(grainQ, vec2(1, 0), float(0.02), fpu, float(0.35), float(0.12), 7);
-    const floorInk = max(max(seam, joint), grain.mul(0.85)).mul(select(is(PAT.FLOOR), 1.0, 0.0));
-    const fringe = rule(uv0.x, 0.012, fpu, 1.0).mul(select(is(PAT.FRINGE), 1.0, 0.0));
-    const art = texture(atlas, vec2(uv0.x, uv0.y.oneMinus())).x.oneMinus().mul(select(is(PAT.ATLAS), 1.0, 0.0));
-    // brick: 75 mm courses with staggered perpends, fading to tone when they get too fine
-    const course = floor(uv0.y.div(0.075));
-    const bed = rule(uv0.y, 0.075, fpu, 0.7);
-    const perp = rule(uv0.x.add(mod(course, 2).mul(0.1125)), 0.225, fpu, 0.7);
-    const brick = max(bed, perp).mul(0.8).mul(select(is(PAT.BRICK), 1.0, 0.0));
-    const extra = clamp(pat.add(dec).add(floorInk).add(fringe).add(art).add(brick), 0, 1);
-
-    // raised bands across the spines (gilt on the dark ones, inked on the pale), and a label on some
-    const spine = isBook.and(isY.not()).and(isX.not());
-    const fv = uv0.y, fvw = max(fwidth(fv), 1e-4);
-    const band = (c, w) => smoothstep(w, w.add(fvw), fv.sub(c).abs()).oneMinus();
-    const banded = bookVar.greaterThan(0.12).and(bookVar.lessThan(0.6)).and(albedo.greaterThan(0.35));
-    const bands = band(0.07, float(0.012)).add(band(0.115, float(0.008))).add(band(0.885, float(0.008))).add(band(0.93, float(0.012)))
-      .add(select(hash(bookVar.mul(313)).greaterThan(0.45), band(0.76, float(0.04)).mul(0.8), float(0)))
-      .min(1).mul(select(spine.and(banded), 1.0, 0.0));
-    const coverage0 = hatch.oneMinus().mul(extra.oneMinus()).oneMinus();
-    const coverage = max(coverage0, bands.mul(0.6));
-    // the wash: deeper where the shade is, uneven as pigment settles (two scales of granulation),
-    // laid on the paper under the ink
-    const gq = positionWorld.mul(9.0);
-    const gran = mx_noise_float(gq).mul(0.6).add(mx_noise_float(gq.mul(4.3)).mul(0.4));
-    const keepsLight = is(PAT.PAPER).or(is(PAT.GLOW)).or(is(PAT.FLAME)).or(isSky);
-    const wBase = inkParams.washBase.mul(hearthGlow.mul(-0.85).add(1)).mul(fireboxLit.mul(-0.7).add(1));
-    const washDark = mix(dark, dark.mul(wBase.oneMinus()).add(wBase), select(keepsLight, 0.0, 1.0));
-    const washAmt = clamp(washDark.mul(inkParams.wash).mul(gran.mul(inkParams.washGrain).add(1)), 0, 1)
-      .mul(select(is(PAT.ATLAS), 0.5, 1.0));
-    const washed = mix(color(PAPER), color(PAPER).mul(inkParams.washTint), washAmt.pow(0.9)).toVar();
-    // black things (the cat, the raven, iron, ebony) are laid in nearly solid, as the engraver inks a
-    // silhouette: only a breath of paper shows through where the light is on them
-    const inky = smoothstep(0.12, 0.035, albedo).mul(select(keepsLight.or(is(PAT.ATLAS)), 0.0, 1.0)).mul(fireboxLit.oneMinus());
-    washed.assign(mix(washed, color(INK).mul(shade.mul(0.45).add(1.0)), inky.mul(0.97)));
-    let col = mix(select(ground, color(PAPER), washed), color(INK), coverage);
-
-    // ---- the fire, drawn: bright paper, with fine wavering lines running up each tongue that crowd
-    // toward its tip (the white-hot heart is left bare), redrawn with each stop-motion frame
-    const ft = fk;
-    const fx = wpos.x.add(wpos.z.mul(0.6));
-    const fw = fx.div(0.0072).add(sin(fh.mul(36.0).sub(ftime.mul(4.0)).add(fx.mul(55.0))).mul(0.6))
-      .add(sin(fh.mul(91.0).sub(ftime.mul(9.0))).mul(0.18));
-    const fLine = rule(fw, 1.0, max(fwidth(fw), 1e-4), 0.55);
-    const fireInk = fLine.mul(smoothstep(0.12, 0.55, ft)).mul(0.9);
-    col = select(is(PAT.FLAME), mix(color(FIRE_PAPER), color(INK), fireInk), col);
-    // paper and lamp-glass keep their own light, until the lamps go out (indoors)
-    col = select(is(PAT.PAPER), mix(color(PAPER), col, dimIn), col);
-    col = select(is(PAT.GLOW), mix(mix(color(PAPER), vec3(1.0, 0.93, 0.78), 0.35), col, dimIn), col);
-    col = mix(col, color(PAPER), fogAmount().mul(select(isSky, 0.0, 1.0)));
-    // the letter on the desk: the game's landing page, exactly as the page itself will look
-    if (letter) col = select(is(PAT.LETTER), texture(letter, vec2(uv0.x, uv0.y.oneMinus())).xyz.mul(dimIn.mul(-0.55).add(1)), col);
-    // the projected drawing, where the surface lies in its box and faces its camera
-    {
-      const ep = inkParams.etchVP.mul(vec4(positionWorld, 1));
-      const en = ep.xy.div(ep.w);
-      const R = inkParams.etchRect;
-      const eu = en.x.mul(0.5).add(0.5).sub(R.x).div(R.z), ev = en.y.mul(-0.5).add(0.5).sub(R.y).div(R.w);
-      const inR = stepE(0, eu).mul(stepE(eu, 1)).mul(stepE(0, ev)).mul(stepE(ev, 1)).mul(stepE(0, ep.w));
-      const pw = positionWorld, mn = inkParams.etchMin, mx = inkParams.etchMax;
-      const inB = stepE(mn.x, pw.x).mul(stepE(pw.x, mx.x)).mul(stepE(mn.y, pw.y)).mul(stepE(pw.y, mx.y)).mul(stepE(mn.z, pw.z)).mul(stepE(pw.z, mx.z));
-      const faces = smoothstep(0.02, 0.2, dot(normalWorld, normalize(inkParams.etchPos.sub(pw))));
-      const k = inR.mul(inB).mul(faces).mul(inkParams.etchOn);
-      col = mix(col, texture(etchTexture, vec2(eu, ev.oneMinus())).xyz, k);
-    }
-    const v = inkParams.view;
-    const dbg = select(v.equal(1), vec3(value), select(v.equal(2), vec3(hatch),
-      select(v.equal(3), vec3(pat.add(dec)), select(v.equal(4), vec3(floorInk),
-      // 5: inside glow box 0 (a mask, for look tests); 6: the view-space normal
-      select(v.equal(5), vec3(glowBox0()), select(v.equal(6), normalView.mul(0.5).add(0.5), col))))));
-    return vec4(dbg, 1);
+    const drawing = select(is(PAT.BOX_FRONT), d.z, select(is(PAT.BOX_TOP), d.w,
+      select(is(PAT.TREE), d.x, select(is(PAT.BOTANICAL), d.y, select(is(PAT.NOTE), texture(patterns, uv0).w, float(1))))));
+    const printed = texture(atlas, vec2(uv0.x, uv0.y.oneMinus())).x;
+    const mark = select(is(PAT.ATLAS), smoothstep(0.22, 0.62, printed), drawing);
+    const floorUV = vec2(positionWorld.x.div(6.4), positionWorld.z.add(5.2).div(7.8));
+    const floorMark = texture(floorDrawing, floorUV).x;
+    const onFloor = is(PAT.FLOOR).or(is(PAT.RUG)).and(normalWorld.y.greaterThan(0.8))
+      .and(positionWorld.y.abs().lessThan(0.045));
+    col = mix(color(INK), col, select(onFloor, floorMark, mark));
+    col = select(is(PAT.FLAME), color(0xffda98), col);
+    col = select(is(PAT.GLOW), mix(color(0xffeed2),col,dimIn), col);
+    if (letter) col = select(is(PAT.LETTER), texture(letter, vec2(uv0.x, uv0.y.oneMinus())).xyz, col);
+    return vec4(col, 1);
   })();
 
   // glass is drawn as an engraver draws it: only its rim, where it turns away from the eye
@@ -466,7 +287,7 @@ export function createInkPipeline(renderer, scene, camera) {
   const inkAttr = attribute('color', 'vec4');
   const idPat = select(floor(inkAttr.y.mul(32).add(0.5)).equal(PAT.ATLAS), float(0), inkAttr.y);
   // ids.w is the glow mask: what lies inside the glow boxes
-  scenePass.setMRT(mrt({ output, normal: packNormalToRGB(normalView), ids: vec4(inkAttr.x, idPat, fogAmount(), glowMask()) }));
+  scenePass.setMRT(mrt({ output, normal: vec4(packNormalToRGB(normalView), mx_noise_float(positionWorld.mul(2.7)).mul(0.5).add(0.5)), ids: vec4(inkAttr.x, idPat, fogAmount(), glowMask()) }));
   const colorTex = scenePass.getTextureNode('output');
   const normalTex = scenePass.getTextureNode('normal');
   const idsTex = scenePass.getTextureNode('ids');
@@ -476,12 +297,10 @@ export function createInkPipeline(renderer, scene, camera) {
   const debug = uniform(0);   // 0 final, 1 colour, 2 edges, 3 normals, 4 ids
   pipeline.outputNode = Fn(() => {
     const uvc = screenUV;
-    // a slow wobble so outlines look drawn, not ruled
-    // two scales: a slow drift of the hand, and a finer tremor of the nib
-    const wob = vec2(sin(uvc.y.mul(83.0).add(uvc.x.mul(7.0))), sin(uvc.x.mul(71.0).add(uvc.y.mul(5.0)))).mul(0.22)
-      .add(vec2(sin(uvc.y.mul(410.0).add(uvc.x.mul(37.0))), sin(uvc.x.mul(380.0).add(uvc.y.mul(29.0)))).mul(0.08));
-    const px = vec2(1).div(screenSize).mul(lineWidth);
-    const at = (o) => uvc.add(o.add(wob).mul(px));
+    // Weight follows the subject as the camera turns; the stroke keeps its footing.
+    const pressure = smoothstep(0.23, 0.76, normalTex.sample(uvc).w);
+    const px = vec2(1).div(screenSize).mul(lineWidth).mul(pressure.mul(1.75).add(0.68));
+    const at = (o) => uvc.add(o.mul(px));
     const invZ = (u) => float(-1).div(perspectiveDepthToViewZ(depthTex.sample(u).x, cameraNear, cameraFar));
 
     const iz = invZ(uvc);
@@ -496,19 +315,14 @@ export function createInkPipeline(renderer, scene, camera) {
     const eNormal = smoothstep(0.12, 0.35, max(max(nDiff(vec2(1, 0)), nDiff(vec2(-1, 0))), max(nDiff(vec2(0, 1)), nDiff(vec2(0, -1)))));
 
     const idC = idsTex.sample(uvc).xy;
-    const idDiff = (o) => length(idsTex.sample(at(o)).xy.sub(idC));
-    const eIds = smoothstep(0.015, 0.04, max(max(idDiff(vec2(1, 0)), idDiff(vec2(-1, 0))), max(idDiff(vec2(0, 1)), idDiff(vec2(0, -1)))));
-
-    // flames are drawn with a fine line, not a heavy outline
-    const flameHere = abs(idC.y.sub(PAT.FLAME / 32)).lessThan(0.008);
-    const edge = max(max(eDepth, eNormal), eIds).mul(idsTex.sample(uvc).z.oneMinus()).mul(select(flameHere, 0.3, 1.0));
+    const facing = dot(nC,vec3(-0.45,0.78,0.42));
+    const shadowSide = smoothstep(-0.18, 0.48, facing).oneMinus();
+    const crease = smoothstep(0.52, 0.94, eNormal).mul(shadowSide).mul(pressure).mul(0.62);
+    // Let the nib lift on the light side; keep the weight on the outer turn.
+    const edge = max(eDepth, crease).mul(idsTex.sample(uvc).z.oneMinus());
     const base = colorTex.sample(uvc).xyz;
-    // pen pressure: the outline swells and thins along its length, and now and then the nib lifts
-    // and leaves a hair of a gap, as a drawn line does
-    const pq = vec3(uvc.mul(screenSize).div(38.0), 0.0);
-    const press = mx_noise_float(pq).mul(0.5).add(0.5);
-    const lift = smoothstep(0.80, 0.86, mx_noise_float(pq.mul(2.7).add(vec3(5.1, 1.3, 0))).mul(0.5).add(0.5));
-    const inked = mix(base, color(INK), edge.mul(press.mul(0.35).add(0.72)).mul(lift.mul(0.7).oneMinus()).min(1).mul(0.9));
+    const deposit = pressure.mul(0.66).add(0.34).mul(shadowSide.mul(0.36).add(0.64));
+    const inked = mix(base, color(INK), edge.mul(deposit));
 
     // paper: fine grain plus soft mottling
     const pix = uvc.mul(screenSize);
