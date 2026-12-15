@@ -2,8 +2,8 @@
 // its changing width comes from the two sides of the drawing.
 import * as THREE from 'three/webgpu';
 import { SVGLoader } from 'three/addons/loaders/SVGLoader.js';
-import { color, mix } from 'three/tsl';
-import { inkParams } from './ink.js';
+import { color } from 'three/tsl';
+import { PAPER } from './ink.js';
 
 const ink = '#30282b', paper = '#f8f2e5', grey = '#c4b4a6', red = '#985444';
 const chairBack = [
@@ -48,11 +48,11 @@ export function drawFurniture(scene, pickables) {
       const g = new THREE.ShapeGeometry(shapes);
       g.scale(w/100,-h/100,1); g.translate(-w/2,h/2,i*0.0012);
       const c=new Float32Array(g.attributes.position.count*4);
-      for(let j=0;j<c.length;j+=4){ c[j]=0.65; c[j+3]=1; }
+      for(let j=0;j<c.length;j+=4){ c[j]=tone === ink ? 0.12 : tone === paper ? 0.98 : 0.54; c[j+3]=1; }
       g.setAttribute('color',new THREE.BufferAttribute(c,4));
       if(!mats.has(tone)) {
         const m=new THREE.MeshBasicNodeMaterial({side:THREE.DoubleSide});
-        m.colorNode=mix(color(tone),color('#352e33'),inkParams.dim.mul(0.86)); mats.set(tone,m);
+        m.colorNode=color(PAPER); mats.set(tone,m);
       }
       group.add(new THREE.Mesh(g,mats.get(tone)));
     }

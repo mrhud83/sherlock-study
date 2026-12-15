@@ -204,60 +204,21 @@ export function createInkMaterial({ lightmap, lightScale = 1, patterns, decals, 
   m.positionNode = select(is(PAT.FLAME), modelWorldMatrixInverse.mul(vec4(posed, 1)).xyz, positionLocal);
 
   m.colorNode = Fn(() => {
-    // ---- light and tone
-    
-    // the fire's light on what is near it wavers with the flames' own stop-motion frames
-    // (strongest on what faces the fire and is near it: the hearth, the breast, the walls either side)
-    const toFire = inkParams.firePos.sub(positionWorld);
-    const fireNear = float(1).div(dot(toFire, toFire).mul(0.28).add(1.0));
-    const fireFace = dot(normalWorld, normalize(toFire)).mul(0.7).add(0.3).max(0);
-    // (it drifts smoothly and slowly, never jumping with the flames' frames)
-    const ft_ = time.mul(2.7);
-    const fireWave = sin(ft_.mul(2.93)).mul(0.5).add(sin(ft_.mul(1.71).add(1.1)).mul(0.3)).add(sin(ft_.mul(5.37).add(2.3)).mul(0.2));
-    const dimIn = inkParams.dim.mul(ink.w);                   // lamps out (indoors only)
-    const fireMod = fireWave.mul(fireNear).mul(fireFace).mul(inkParams.fireFlicker).mul(dimIn.mul(1.5).add(1)).mul(ink.w).add(1.0);
-    const light0 = (lightmap ? texture(lightmap, uv(1)).x.mul(lightScale) : float(lightScale)).mul(fireMod);
-    // with the lamps out, what is left is the part of the light the fire gave: strong on the hearth and
-    // what faces it, falling away across the room (the bake's own shadows are kept)
-    const fireShare = float(1.3).div(dot(toFire, toFire).mul(0.7).add(1.0)).min(1).mul(fireFace.mul(0.75).add(0.25));
-    const light = mix(light0, light0.mul(fireShare).mul(fireWave.mul(0.12).add(1)), dimIn);
-    // the live candle: falls off with distance, wraps a little round the form, indoors only
-    const toLamp = inkParams.lampPos.sub(positionWorld);
-    const lampD2 = dot(toLamp, toLamp);
-    const lampLam = dot(normalWorld, normalize(toLamp)).mul(0.8).add(0.2).max(0);
-    const lampAdd = inkParams.lampPower.mul(lampLam).div(lampD2.mul(4.0).add(0.06)).mul(ink.w).mul(dimIn.oneMinus());
-    const outdoor = ink.w.oneMinus();
-    const exposure = inkParams.exposure.mul(mix(float(1), inkParams.outdoorExposure, outdoor));
-    // the fire as a live, warm source: it throws light out across the hearth, the rug and the fronts of
-    // things that face it, falling away with distance and wavering with the flames (indoors only; the
-    // bake keeps the shadows, this lifts what the fire can see)
-    const fireAdd = inkParams.firePower.mul(fireFace.pow(1.5)).div(dot(toFire, toFire).mul(0.42).add(0.35))
-      .mul(fireWave.mul(0.18).add(1)).mul(ink.w).mul(select(is(PAT.SOOT), 0.0, 1.0));
-    const shade0 = clamp(light.add(lampAdd).add(fireAdd).mul(exposure), 0, 1).pow(mix(inkParams.gamma, inkParams.outdoorGamma, outdoor));
-    // Leave the lit planes as bare stock. Only the lowest values take a flat
-    // sweep of diluted ink. Black fur, iron and the grate take the full brush.
-    const shadow = smoothstep(0.075, 0.095, shade0).oneMinus();
-    const darkStock = mix(color(PAPER), color(0xada39a), shadow.mul(0.55));
-    const silhouette = smoothstep(0.045, 0.17, albedo).oneMinus();
-    let col = mix(darkStock, color(INK), silhouette);
-    // The bookcase reads as shelves of ink, with a few paper-coloured spines.
-    col = select(is(PAT.BOOK), select(albedo.greaterThan(0.72), color(PAPER), color(0x514447)), col);
-    const night = mix(color(0x575362), color(0xb5a6a4), smoothstep(-0.1, 0.85, normalize(positionWorld.sub(cameraPosition)).y).oneMinus());
-    col = select(is(PAT.SKY), night, col);
-    col = mix(col, color(0x403941), dimIn.mul(fireShare.oneMinus()).mul(0.93));
+    let col = color(PAPER);
     // Keep the artist's identifying marks on clues, the writing and portraits.
     const d = texture(decals, uv0);
     const drawing = select(is(PAT.BOX_FRONT), d.z, select(is(PAT.BOX_TOP), d.w,
       select(is(PAT.TREE), d.x, select(is(PAT.BOTANICAL), d.y, select(is(PAT.NOTE), texture(patterns, uv0).w, float(1))))));
     const printed = texture(atlas, vec2(uv0.x, uv0.y.oneMinus())).x;
-    const mark = select(is(PAT.ATLAS), smoothstep(0.22, 0.62, printed), drawing);
+    // Trace a single level through illustrations so dark painted regions
+    // become closed pen contours. Keep the small handwriting directly legible.
+    const contour = (v) => smoothstep(0.0, fwidth(v).max(0.012).mul(0.9), v.sub(0.53).abs());
+    const mark = select(is(PAT.ATLAS), contour(printed), select(is(PAT.NOTE), drawing, contour(drawing)));
     const floorUV = vec2(positionWorld.x.div(6.4), positionWorld.z.add(5.2).div(7.8));
     const floorMark = texture(floorDrawing, floorUV).x;
     const onFloor = is(PAT.FLOOR).or(is(PAT.RUG)).and(normalWorld.y.greaterThan(0.8))
       .and(positionWorld.y.abs().lessThan(0.045));
     col = mix(color(INK), col, select(onFloor, floorMark, mark));
-    col = select(is(PAT.FLAME), color(0xffda98), col);
-    col = select(is(PAT.GLOW), mix(color(0xffeed2),col,dimIn), col);
     if (letter) col = select(is(PAT.LETTER), texture(letter, vec2(uv0.x, uv0.y.oneMinus())).xyz, col);
     return vec4(col, 1);
   })();
@@ -298,7 +259,11 @@ export function createInkPipeline(renderer, scene, camera) {
 
   const debug = uniform(0);   // 0 final, 1 colour, 2 edges, 3 normals, 4 ids
   pipeline.outputNode = Fn(() => {
-    const uvc = screenUV;
+    // A fraction of a pixel of registration drift gives the long strokes a
+    // human edge. Keep the offset still while the player studies the page.
+    const sheet = screenUV.mul(screenSize).div(52);
+    const drift = vec2(mx_noise_float(vec3(sheet,0)),mx_noise_float(vec3(sheet,4.8)));
+    const uvc = screenUV.add(drift.mul(lineWidth).mul(0.75).div(screenSize));
     // Weight follows the subject as the camera turns; the stroke keeps its footing.
     const pressure = smoothstep(0.23, 0.76, normalTex.sample(uvc).w);
     const px = vec2(1).div(screenSize).mul(lineWidth).mul(pressure.mul(1.75).add(0.68));
@@ -310,25 +275,24 @@ export function createInkPipeline(renderer, scene, camera) {
     const izD = invZ(at(vec2(0, -1))), izU = invZ(at(vec2(0, 1)));
     // 1/z is linear across a plane on screen, so its Laplacian is ~0 except at edges and creases
     const lap = max(abs(izL.add(izR).sub(iz.mul(2))), abs(izD.add(izU).sub(iz.mul(2)))).div(iz);
-    const eDepth = smoothstep(0.01, 0.035, lap);
+    const eDepth = smoothstep(0.004, 0.022, lap);
 
     const nC = unpackRGBToNormal(normalTex.sample(uvc).xyz);
     const idC = idsTex.sample(uvc).xy;
-    const facing = dot(nC,vec3(-0.45,0.78,0.42));
-    const shadowSide = smoothstep(-0.18, 0.48, facing).oneMinus();
-    // Let the nib lift on the light side; keep the weight on the outer turn.
-    const edge = eDepth.mul(idsTex.sample(uvc).z.oneMinus());
+    // Depth alone misses coplanar skirting, window frames, page edges and
+    // chair seams. Draw boundaries and sharp folds, never the lighting itself.
+    const difference = (offset) => {
+      const u = at(offset);
+      const fold = dot(nC, unpackRGBToNormal(normalTex.sample(u).xyz)).oneMinus();
+      const boundary = length(idsTex.sample(u).xy.sub(idC));
+      return max(smoothstep(0.13, 0.54, fold), smoothstep(0.021, 0.080, boundary));
+    };
+    const detail = max(max(difference(vec2(-1,0)),difference(vec2(1,0))),
+      max(difference(vec2(0,-1)),difference(vec2(0,1))));
+    const lift = smoothstep(0.12, 0.48, pressure);
+    const edge = max(eDepth,detail.mul(lift.mul(0.42).add(0.52)));
     const base = colorTex.sample(uvc).xyz;
-    const deposit = pressure.mul(0.66).add(0.34).mul(shadowSide.mul(0.36).add(0.64));
-    const inked = mix(base, color(INK), edge.mul(deposit));
-
-    // paper: fine grain plus soft mottling
-    const pix = uvc.mul(screenSize);
-    const grain = hash(floor(pix.x).add(floor(pix.y).mul(1931.0))).sub(0.5).mul(0.04);
-    const mott = sin(uvc.x.mul(9.0).add(sin(uvc.y.mul(7.0)))).mul(sin(uvc.y.mul(11.0))).mul(0.012);
-    // no paper grain on the letter's page, so it matches the live page laid over it exactly
-    const isLetter = abs(idsTex.sample(uvc).y.sub(PAT.LETTER / 32)).lessThan(0.008);
-    const grained = select(isLetter, inked, inked.mul(float(1).add(grain).add(mott)));
+    const grained = mix(base,color(INK),edge.mul(pressure.mul(0.22).add(0.78)));
 
     // the glow: a soft lamplit halo spreading out round the outline of what is picked out, a fine gilt
     // line along the outline itself, and the thing a shade lighter, as if a lamp were held up to it
@@ -340,20 +304,12 @@ export function createInkPipeline(renderer, scene, camera) {
       const gpx = vec2(1).div(screenSize).mul(inkParams.glowPx);
       const maskAt = (o) => idsTex.sample(uvc.add(o.mul(gpx))).w;
       const mC = maskAt(vec2(0, 0));
-      let halo = float(0), rim = float(0);
-      const RINGS = [[1.5, 0.0, 6], [3.0, 0.6, 6], [5.5, 0.4, 8]];
-      for (const [rad, wgt, n] of RINGS) {
-        for (let k = 0; k < n; k++) {
-          const a = (k / n + rad * 0.07) * Math.PI * 2;
-          const s = maskAt(vec2(Math.cos(a) * rad, Math.sin(a) * rad));
-          if (wgt === 0) rim = max(rim, s); else halo = halo.add(s.mul(wgt / n));
-        }
+      let rim = float(0);
+      for (let k = 0; k < 8; k++) {
+        const a = k * Math.PI / 4;
+        rim = max(rim, maskAt(vec2(Math.cos(a)*1.8,Math.sin(a)*1.8)));
       }
-      const haloOut = clamp(halo.div(0.75), 0, 1).pow(0.8).mul(mC.oneMinus()).mul(g);
-      const rimOut = rim.mul(mC.oneMinus()).mul(g);
-      // only a thin glow hugging the outside of the outline: the thing itself is left as drawn
-      const lit = mix(grained, color(GLOW_HALO), haloOut.mul(0.7)).toVar();
-      final.assign(mix(lit, color(GLOW_RIM), rimOut.mul(0.95)));
+      final.assign(mix(grained,color(INK),rim.mul(mC.oneMinus()).mul(g)));
     });
     const dbg = select(debug.equal(1), base,
       select(debug.equal(2), vec3(edge.oneMinus()),

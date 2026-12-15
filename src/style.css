@@ -147,23 +147,13 @@ body.in-words #controls { display: none; }
 #words.on { opacity: 1; }
 #words.playing { pointer-events: auto; }        /* in the game, a press anywhere goes nowhere */
 #words .field { position: absolute; inset: 0; overflow: hidden; }
-/* the room gone dark round the words: a little deeper still toward the edges, warm toward the fire */
-#words::before {
-  content: ""; position: absolute; inset: 0; pointer-events: none; opacity: 0; transition: opacity 1.4s ease;
-  background: radial-gradient(ellipse 90% 80% at 30% 55%, rgba(30, 18, 8, 0.12), rgba(14, 10, 6, 0.42) 100%);
-}
-#words.playing::before { opacity: 1; }
-
-/* a word on a small inked plaque, floating in the dark: a dark ground, a fine double rule in cream, the
-   word in cream, lowercase and plain to read */
 #words .word {
   position: absolute; left: 0; top: 0; margin: 0; padding: 9px 18px 11px; border: 0; border-radius: 0;
   transform-origin: 50% 50%; will-change: transform, opacity; appearance: none; cursor: grab;
   pointer-events: auto; opacity: 0; touch-action: none; white-space: nowrap;
-  color: #efe6d2; background: rgba(20, 16, 12, 0.84);
+  color: var(--ink); background: var(--paper);
   font: 21px/1.1 var(--fell); letter-spacing: 0.02em;
-  box-shadow: inset 0 0 0 3px rgba(20, 16, 12, 0.84), inset 0 0 0 4px rgba(236, 224, 200, 0.62),
-    0 0 0 1px rgba(236, 224, 200, 0.5), 0 6px 18px rgba(0, 0, 0, 0.45);
+  border: 1px solid var(--ink);
   transition: color 0.22s ease, background-color 0.22s ease, box-shadow 0.3s ease, filter 0.4s ease;
 }
 #words .word span { position: relative; display: block; }
@@ -171,26 +161,10 @@ body.in-words #controls { display: none; }
 #words .word:focus-visible { outline: 2px solid #efe6d2; outline-offset: 3px; }
 #words .word.held { cursor: grabbing; }
 /* chosen: the colours turned over, the plaque pale and the word dark */
-#words .word.chosen {
-  color: var(--ink); background: rgba(239, 230, 210, 0.95);
-  box-shadow: inset 0 0 0 3px rgba(239, 230, 210, 0.95), inset 0 0 0 4px rgba(29, 25, 21, 0.7),
-    0 0 0 1px rgba(29, 25, 21, 0.4), 0 6px 18px rgba(0, 0, 0, 0.45);
+#words .word.chosen, #words .word.glow {
+  color: var(--ink); background: var(--paper); outline: 1px solid var(--ink); outline-offset: 3px;
 }
-/* wrong: further back, a little dimmer (the scale and opacity come from the script) */
-#words .word.far { filter: brightness(0.86); }
-/* connected: a warm glow swells round the three as they meet, and a light passes along them */
-#words .word.glow {
-  color: var(--ink); background: rgba(250, 240, 214, 0.98);
-  box-shadow: inset 0 0 0 3px rgba(250, 240, 214, 0.98), inset 0 0 0 4px rgba(150, 100, 40, 0.6),
-    0 0 26px 6px rgba(255, 214, 150, 0.75), 0 0 60px 14px rgba(255, 190, 110, 0.32);
-  transition: background-color 0.25s ease, box-shadow 0.45s ease;
-}
-#words .word.glow span::after {
-  content: ""; position: absolute; inset: -12px -24px; pointer-events: none;
-  background: linear-gradient(100deg, transparent 30%, rgba(255, 252, 238, 0.9) 50%, transparent 70%);
-  mix-blend-mode: screen; translate: -120% 0; animation: words-sheen 0.7s 0.32s ease-out forwards;
-}
-@keyframes words-sheen { to { translate: 120% 0; } }
+#words .word.chosen span { text-decoration: underline; text-underline-offset: .2em; }
 #words .word.nudge { animation: words-nudge 0.36s ease; }
 @keyframes words-nudge { 25% { translate: -5px 0; } 50% { translate: 4px 0; } 75% { translate: -2px 0; } }
 #words .word.gone { pointer-events: none; }
