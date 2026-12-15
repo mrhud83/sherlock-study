@@ -49,8 +49,7 @@ export async function start(room) {
   const canvas = document.querySelector('#view');
   const forceWebGL = new URLSearchParams(location.search).has('webgl');
   const renderer = new THREE.WebGPURenderer({ canvas, antialias: false, forceWebGL });
-  const pixelRatioCap = matchMedia('(pointer: coarse)').matches ? 1 : 1.5;
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio, pixelRatioCap));
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
   renderer.toneMapping = THREE.NoToneMapping;       // it's a drawing: paper is paper
   await renderer.init();
   const backend = renderer.backend.isWebGPUBackend ? 'WebGPU' : 'WebGL2';
@@ -517,11 +516,13 @@ export async function start(room) {
   })();
 
   // ---------------------------------------------------------------- loop
+  let motionResolution = false;
   function resize() {
     const w = canvas.clientWidth, h = canvas.clientHeight;
     if (!w || !h) return;
-    const ratio = Math.min(window.devicePixelRatio, pixelRatioCap, Math.sqrt(2200000 / (w * h)));
-    renderer.setPixelRatio(ratio);
+    const full = Math.min(window.devicePixelRatio, 2);
+    const ratio = motionResolution ? Math.min(full, 1.5, Math.sqrt(2200000 / (w * h))) : full;
+    if (renderer.getPixelRatio() !== ratio) renderer.setPixelRatio(ratio);
     inkParams.strokePx.value = 4 * ratio / Math.min(window.devicePixelRatio, 2);
     renderer.setSize(w, h, false);
     camera.aspect = w / h;
@@ -595,6 +596,23 @@ export async function start(room) {
   }
   setTimeout(() => controls.show(4200), 900);   // show, once, where one can go
 
+  const previousPosition = new THREE.Vector3();
+  const previousRotation = new THREE.Quaternion();
+  let previousFov = 0, lastMotion = 0, slowFrames = 0;
+  function updateDetail(now, frameTime) {
+    const moving = previousPosition.distanceToSquared(camera.position) > 1e-8
+      || 1 - Math.abs(previousRotation.dot(camera.quaternion)) > 1e-8
+      || Math.abs(previousFov - camera.fov) > 0.002;
+    previousPosition.copy(camera.position);
+    previousRotation.copy(camera.quaternion);
+    previousFov = camera.fov;
+    if (moving) lastMotion = now;
+    slowFrames = moving && frameTime > 0.035 ? slowFrames + 1 : 0;
+    if ((!motionResolution && slowFrames >= 8) || (motionResolution && now - lastMotion > 1200)) {
+      motionResolution = !motionResolution;
+      resize();
+    }
+  }
   let last = performance.now();
   const lastPos = new THREE.Vector3();
   let lastYaw = 0, lastPitch = 0;
@@ -702,6 +720,7 @@ export async function start(room) {
     camera.updateProjectionMatrix();
     camera.updateMatrixWorld();
     cat?.update(dt, now, { camPos: camera.position, target: walk || current >= 0 ? STATIONS[current]?.slug ?? null : null, speed: speedNow });
+    updateDetail(now, dt);
     portal?.update();
     perf?.update(now);
     ink.pipeline.render();
