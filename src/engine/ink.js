@@ -526,7 +526,12 @@ export function createInkPipeline(renderer, scene, camera) {
     const final = grained.toVar();
     If(g.greaterThan(0.001), () => {
       const gpx = vec2(1).div(screenSize).mul(inkParams.glowPx);
-      const maskAt = (o) => idsTex.sample(uvc.add(o.mul(gpx))).w;
+      // Clip the highlight where a nearer surface occludes its source.
+      const maskAt = (o) => {
+        const u = uvc.add(o.mul(gpx));
+        const visible = step(iz.mul(0.985), invZ(u));
+        return idsTex.sample(u).w.mul(visible);
+      };
       const mC = maskAt(vec2(0, 0));
       let halo = float(0), rim = float(0);
       const RINGS = [[1.5, 0.0, 6], [3.0, 0.6, 6], [5.5, 0.4, 8]];

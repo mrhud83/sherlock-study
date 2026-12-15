@@ -179,7 +179,7 @@ export default {
   tour: [
     { slug: 'chair', label: 'The Chair', boxes: [[[0.3, 2.8, 0.03], [1.75, 4.3, 2.3]], [[0.86, 2.48, 0.03], [1.38, 3.0, 0.8]]] },
     { slug: 'box', label: 'The Clues', boxes: [[[2.36, 1.18, 0.03], [4.06, 2.14, 1.08]]] },
-    { slug: 'desk', label: 'The Desk', boxes: [[[5.42, -0.5, 0.03], [6.37, 1.5, 1.5]], [[4.9, 0.18, 0.03], [5.56, 0.82, 1.14]]] },
+    { slug: 'desk', label: 'The Desk', boxes: [[[5.487, -0.5, 0.018], [6.37, 1.5, 1.5]], [[5.40, -0.49, 0.53], [5.50, 1.49, 0.82]]] },
   ],
   // the cat, and the places she likes (Blender x, y, z of where she sits; face: which way, degrees
   // from east; from: where she jumps up from; disturbedBy: the stations that send her off)
