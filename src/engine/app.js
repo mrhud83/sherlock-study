@@ -24,6 +24,7 @@ import { createFigures } from './figures.js';
 import { planWalk, stepWalk, createRoam } from './walk.js';
 import { createPerformance, pivoted } from './performance.js';
 import { createControls } from './controls.js';
+import { catCollision } from './cat-collision.js';
 import { createCat } from './cat.js';
 import { createTour } from './tour.js';
 import { b } from './coords.js';
@@ -169,7 +170,7 @@ export async function start(room) {
 
   // ---------------------------------------------------------------- the cat (src/engine/cat.js)
   const cat = room.cat ? createCat({
-    root: scene, room: room.cat, obstacles: room.obstacles, model: catModel,
+    root: scene, room: room.cat, blocked: catCollision(pickables, room.cat.perches), obstacles: room.obstacles, model: catModel,
     material: createInkMaterial({ lightmap: null, lightScale: room.ink?.propLight ?? 0.7, patterns, decals, atlas, letter: null }),
   }) : null;
 
@@ -260,7 +261,7 @@ export async function start(room) {
     const at = current;
     wordsLoading ??= import('./wordgame.js').then(({ createWordGame }) => {
       words = createWordGame({
-        canvas, ...room.wordGame, music: thinking,
+        canvas, ...room.wordGame, music: thinking, instructions: introEl,
         onState: (st) => {
           lightsWant = st === 'playing' ? 1 : 0;
           document.body.classList.toggle('in-words', st === 'playing');
@@ -282,8 +283,6 @@ export async function start(room) {
       lightsWant = 1;
       const wait = (ms) => new Promise((r) => setTimeout(r, ms));
       await wait(1300);
-      if (!left()) { introEl.classList.add('on'); await wait(3600); }
-      introEl.classList.remove('on');
       document.body.classList.remove('words-intro');
       if (left()) { if (!g.playing) lightsWant = 0; return; }
       g.begin();
@@ -371,19 +370,15 @@ export async function start(room) {
   // view. The dial's finger is its own, so one can walk with one finger and look about with another.
   const pointers = new Map();
   const steer = { x: 0, y: 0, on: false, t: 0 };
-  // the cursor shows which way the eye is turning: an inked arrow pointing that way (16 headings), and
-  // the plain hand in the still middle
-  const arrowCursor = (() => {
-    const cache = new Map();
-    return (i) => {
-      if (!cache.has(i)) {
-        const deg = i * 22.5;     // 0: to the right, turning clockwise (screen y is down)
-        const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32"><g transform="rotate(${deg} 16 16)" stroke-linejoin="round" stroke-linecap="round"><path d="M5 16 L21 16 M15 9.5 L23.5 16 L15 22.5" fill="none" stroke="#efe6d2" stroke-width="5.2"/><path d="M5 16 L21 16 M15 9.5 L23.5 16 L15 22.5" fill="none" stroke="#1d1712" stroke-width="2.2"/></g></svg>`;
-        cache.set(i, `url("data:image/svg+xml,${encodeURIComponent(svg)}") 16 16, auto`);
-      }
-      return cache.get(i);
-    };
-  })();
+  // The same pointing hand turns with the gaze. Rotate its click hotspot with the fingertip.
+  const fingerCursors = Array.from({ length: 16 }, (_, i) => {
+    const degrees = i * 22.5 + 90;
+    const radians = degrees * Math.PI / 180;
+    const x = Math.round(16 + 13 * Math.sin(radians));
+    const y = Math.round(16 - 13 * Math.cos(radians));
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32"><g transform="rotate(${degrees} 16 16)" fill="#fffaf0" stroke="#231f1a" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round"><path d="M13.5 16V5a2.25 2.25 0 0 1 4.5 0v8.2c.5-2.1 4-2.1 4 .4v.9c.6-1.9 3.8-1.7 3.8.6v1.6c1-1.4 3.2-.8 3.2 1.2v2.4c0 3.5-2 5.8-3.4 8.2H15.2c-.6-2.2-2.6-3.7-4.3-5.6l-5.2-6c-1.6-2 .5-4.4 2.6-2.9l5.2 3.9z"/><path d="M18 13v4m4-3v3.5m3.8-1.6v2.6" fill="none"/></g></svg>`;
+    return `url("data:image/svg+xml,${encodeURIComponent(svg)}") ${x} ${y}, pointer`;
+  });
   let cursorNow = '';
   function setCursor(c) { if (c !== cursorNow) { cursorNow = c; canvas.style.cursor = c; } }
   canvas.addEventListener('mouseleave', () => { steer.on = false; });
@@ -476,12 +471,11 @@ export async function start(room) {
     hoverAt = now;
     const h = pick(e.clientX, e.clientY);
     const label = h ? labelFor(h.slug) : '';
-    canvas.style.cursor = label ? 'pointer' : '';
     tip.textContent = label;
     tip.classList.toggle('on', !!label);
     tip.style.transform = `translate(${e.clientX + 14}px, ${e.clientY + 16}px)`;
   }
-  canvas.addEventListener('pointerleave', () => { tip.classList.remove('on'); canvas.style.cursor = ''; });
+  canvas.addEventListener('pointerleave', () => { tip.classList.remove('on'); });
 
   // ---------------------------------------------------------------- walking freely
   const roam = createRoam({ groundHeight: room.groundHeight, floor: room.floor ?? [room.bounds], obstacles: room.obstacles, eye: room.eye });
@@ -663,7 +657,7 @@ export async function start(room) {
       const dz = 0.3;
       const rate = (n) => { const a = Math.max(0, Math.abs(n) - dz) / (1 - dz); return Math.sign(n) * a * a; };
       const ry = rate(steer.x), rp = rate(steer.y);
-      setCursor(ry || rp ? arrowCursor(((Math.round(Math.atan2(rp, ry) / (Math.PI / 8)) % 16) + 16) % 16) : '');
+      setCursor(ry || rp ? fingerCursors[(Math.round(Math.atan2(rp, ry) / (Math.PI / 8)) + 16) % 16] : fingerCursors[12]);
       if (ry || rp) {
         look.yaw -= ry * 1.15 * dt;
         const pitch = THREE.MathUtils.clamp(view.pitch + look.pitch - rp * 0.7 * dt, -PITCH_LIMIT, PITCH_LIMIT);
@@ -671,7 +665,7 @@ export async function start(room) {
         if (intro) intro = null;
       }
     }
-    else setCursor('');
+    else setCursor(fingerCursors[12]);
     // momentum after a drag: the look carries on a little and slows
     if (inertia.yaw || inertia.pitch) {
       look.yaw += inertia.yaw * dt;

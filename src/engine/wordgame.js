@@ -13,7 +13,7 @@
 //     the like poles of magnets, settling where they are pushed to.
 //   * When no three are left that can be connected, the round is over.
 //
-//   const g = createWordGame({ canvas, sets, decoys, music, onState });   music: from ambient.js
+//   const g = createWordGame({ canvas, sets, decoys, music, onState, instructions });   music: from ambient.js
 //   g.begin()      a round: the sets not yet connected, with a few fresh decoys among them
 //   g.close()      snap out of it (the X)
 //   g.dismiss()    put away the closing message (one has moved)
@@ -32,7 +32,7 @@ const TAP_PX = 7;
 // how far a word recedes with each wrong guess (scale, opacity); the third takes it away
 const RECEDE = [[1, 1], [0.86, 0.84], [0.74, 0.7]];
 
-export function createWordGame({ canvas, sets, decoys, decoysPerRound = 3, music, onState }) {
+export function createWordGame({ canvas, sets, decoys, decoysPerRound = 3, music, onState, instructions }) {
   const root = document.createElement('div');
   root.id = 'words';
   root.innerHTML = `
@@ -53,9 +53,15 @@ export function createWordGame({ canvas, sets, decoys, decoysPerRound = 3, music
   let drag = null;                        // {w, id, dx, dy, x0, y0, moved, px, py}
 
   // ---------------------------------------------------------------- the view
-  let W = 1, H = 1;
-  const measure = () => { W = canvas.clientWidth || innerWidth; H = canvas.clientHeight || innerHeight; };
-  const safe = () => ({ x0: 10, x1: W - 10, y0: 74, y1: H - 66 });
+  let W = 1, H = 1, cardBottom = 0;
+  const measure = () => {
+    const width = canvas.clientWidth || innerWidth, height = canvas.clientHeight || innerHeight;
+    if (width !== W || height !== H) {
+      W = width; H = height;
+      if (cardBottom) cardBottom = instructions.getBoundingClientRect().bottom + 12;
+    }
+  };
+  const safe = () => ({ x0: 10, x1: W - 10, y0: Math.max(74,cardBottom), y1: H - 66 });
   const keepIn = (w, x, y) => {
     const s = safe(), hw = w.w / 2, hh = w.h / 2;
     return [Math.min(s.x1 - hw, Math.max(s.x0 + hw, x)), Math.min(s.y1 - hh, Math.max(s.y0 + hh, y))];
@@ -82,6 +88,8 @@ export function createWordGame({ canvas, sets, decoys, decoysPerRound = 3, music
 
   // ---------------------------------------------------------------- a round
   function begin() {
+    instructions?.classList.add('on');
+    cardBottom = instructions ? instructions.getBoundingClientRect().bottom + 12 : 0;
     measure();
     result.classList.remove('on');
     for (const w of words) w.el.remove();
@@ -120,7 +128,8 @@ export function createWordGame({ canvas, sets, decoys, decoysPerRound = 3, music
     music.play();
   }
 
-  function setState(s) { state = s; root.classList.toggle('playing', s === 'playing'); onState?.(s); }
+  function hideInstructions() { instructions?.classList.remove('on'); cardBottom = 0; }
+  function setState(s) { if (s !== 'playing') hideInstructions(); state = s; root.classList.toggle('playing', s === 'playing'); onState?.(s); }
 
   // ---------------------------------------------------------------- holding, dragging, tapping
   const pressable = (w) => w.state === 'rise' || w.state === 'rest';
@@ -149,6 +158,7 @@ export function createWordGame({ canvas, sets, decoys, decoysPerRound = 3, music
 
   function press(w) {
     if (state !== 'playing' || !pressable(w)) return;
+    if (cardBottom) hideInstructions();
     if (selected.includes(w)) { deselect(w); return; }
     if (!selected.length) { select(w); return; }
     const set = selected[0].set;

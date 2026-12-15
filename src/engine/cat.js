@@ -195,7 +195,7 @@ function tube(rings, segs, fur = 0.03, seed = 1) {
   return g;
 }
 
-export function createCat({ root, material, room, obstacles = [], model = null }) {
+export function createCat({ root, material, room, obstacles = [], blocked = () => false, model = null }) {
   if (!room) return null;
   const group = new THREE.Group();
   group.name = 'StudyCat';
@@ -310,7 +310,7 @@ export function createCat({ root, material, room, obstacles = [], model = null }
         const p = pts[this.i];
         const dx = p[0] - cat.x, dy = p[1] - cat.y, d = Math.hypot(dx, dy);
         const last = this.i === pts.length - 1;
-        if (d < (last ? 0.03 : 0.12)) {
+        if (d < 1e-6) {
           if (last) { cat.speed = 0; return true; }
           this.i++; return false;
         }
@@ -320,8 +320,9 @@ export function createCat({ root, material, room, obstacles = [], model = null }
         const slow = last ? clamp(d / 0.35, 0.25, 1) : 1;
         const v = speed * Math.max(0.12, Math.cos(e)) * slow;
         cat.speed += (v - cat.speed) * (1 - Math.exp(-dt / 0.2));
-        cat.x += Math.cos(cat.heading) * cat.speed * dt;
-        cat.y += Math.sin(cat.heading) * cat.speed * dt;
+        const stride = Math.min(d, cat.speed * dt);
+        cat.x += dx / d * stride;
+        cat.y += dy / d * stride;
         cat.z = surface(cat.x, cat.y);
         return false;
       },
@@ -330,13 +331,7 @@ export function createCat({ root, material, room, obstacles = [], model = null }
       t: 0,
       start() {
         this.x0 = cat.x; this.y0 = cat.y; this.z0 = cat.z;
-        const d = Math.hypot(to[0] - this.x0, to[1] - this.y0);
-        const dz = to[2] - this.z0;
-        const gravity = 9.81;
-        const clearance = 0.08 + Math.min(0.14, d * 0.12);
-        this.vz = Math.sqrt(2 * gravity * (Math.max(0, dz) + clearance));
-        this.T = this.vz / gravity + Math.sqrt(2 * (Math.max(0, -dz) + clearance) / gravity);
-        this.gravity = gravity;
+        Object.assign(this, flight([this.x0,this.y0,this.z0], to));
         cat.want = 'launch'; cat.poseRate = 0.05; cat.resting = false;
       },
       step(dt) {
@@ -375,11 +370,28 @@ export function createCat({ root, material, room, obstacles = [], model = null }
       cat.perch = p; cat.resting = true; cat.dwell = rnd(25, 60) * (p.linger ?? 1);
     })];
   }
+  function flight(from,to) {
+    const d = Math.hypot(to[0]-from[0],to[1]-from[1]), dz = to[2]-from[2];
+    const gravity = 9.81, clearance = 0.08 + Math.min(0.14,d*0.12);
+    const vz = Math.sqrt(2*gravity*(Math.max(0,dz)+clearance));
+    return {gravity,vz,T:vz/gravity + Math.sqrt(2*(Math.max(0,-dz)+clearance)/gravity)};
+  }
+  function clearLeg(from,to,jump) {
+    const arc = jump ? flight(from,to) : null;
+    const steps = Math.max(1, Math.ceil(Math.hypot(to[0]-from[0],to[1]-from[1])/.08), arc ? Math.ceil(arc.T*60) : 0);
+    let prev = from;
+    for(let i=1;i<=steps;i++) {
+      const k=i/steps, x=lerp(from[0],to[0],k), y=lerp(from[1],to[1],k);
+      const t=arc ? arc.T*k : 0;
+      const next=[x,y,arc ? from[2]+arc.vz*t-.5*arc.gravity*t*t : surface(x,y)];
+      if(blocked(prev,next)) return false;
+      prev=next;
+    }
+    return true;
+  }
   function goTo(p, { hurry = false } = {}) {
     const q = [];
     const speed = hurry ? 0.95 : 0.42;
-    cat.resting = false;
-    cat.perch = null;
     // up on something: first a stretch (unless in a hurry), then down
     if (!hurry && cat.want !== 'stand') q.push(act.pose('stretch', 1.3, 0.3), act.pose('stand', 0.4, 0.2));
     else q.push(act.pose('stand', hurry ? 0.15 : 0.35, 0.1));
@@ -392,6 +404,16 @@ export function createCat({ root, material, room, obstacles = [], model = null }
     }
     const goal = p.from ?? p.at;
     const path = route(at, [goal[0], goal[1]], obstacles);
+    const groundPoint = ([x,y]) => [x,y,surface(x,y)];
+    const safe = (!here?.from || clearLeg(here.at, groundPoint(here.from), true))
+      && path.slice(1).every((point,i) => clearLeg(groundPoint(path[i]), groundPoint(point), false))
+      && (!p.from || clearLeg(groundPoint(p.from),p.at,true));
+    if (!safe) {
+      cat.resting = true; cat.perch = here; cat.dwell = rnd(3,7);
+      cat.queue = [act.pose('sit',0.5)]; cat.act = null;
+      return;
+    }
+    cat.resting = false; cat.perch = null;
     q.push(act.walk(path, speed));
     if (p.from) {
       q.push(act.face(Math.atan2(p.at[1] - goal[1], p.at[0] - goal[0]), 5));
