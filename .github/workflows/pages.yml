@@ -2,7 +2,7 @@ name: Deploy to GitHub Pages
 
 on:
   push:
-    branches: [main]
+    branches: [main, loose-ink]
   workflow_dispatch:
 
 permissions:
@@ -19,6 +19,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: main
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -33,6 +35,13 @@ jobs:
       - run: npm ci && npm run build
         working-directory: sketchbook-src
       - run: cp -R sketchbook-src/dist dist/sketchbook
+      - uses: actions/checkout@v4
+        with:
+          ref: loose-ink
+          path: loose-ink-src
+      - run: npm ci && npm run build
+        working-directory: loose-ink-src
+      - run: cp -R loose-ink-src/dist dist/loose-ink
       - uses: actions/upload-pages-artifact@v3
         with:
           path: dist
